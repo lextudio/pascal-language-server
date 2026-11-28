@@ -7,7 +7,8 @@ uses
   Tests.SublimeProfile, Tests.SymbolPersistence, Tests.WorkspaceSymbol,
   Tests.Diagnostic, Tests.ScanExamples, Tests.Streaming, Tests.WorkspaceFolders,
   Tests.Initialize,
-  Tests.References;
+  Tests.References,
+  Tests.CallHierarchy;
 
 type
 

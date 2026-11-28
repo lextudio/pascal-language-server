@@ -610,6 +610,7 @@ begin
   definitionProvider := true;
   implementationProvider := true;
   referencesProvider := true;
+  callHierarchyProvider := true;
   documentHighlightProvider := true;
 
   // NOTE: inlay hints are disabled because they were performing poorly
