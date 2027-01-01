@@ -8,7 +8,7 @@ uses
   Tests.Diagnostic, Tests.ScanExamples, Tests.Streaming, Tests.WorkspaceFolders,
   Tests.Initialize,
   Tests.References,
-  Tests.CallHierarchy;
+  Tests.CallHierarchy, Tests.ResourceDirective;
 
 type
 

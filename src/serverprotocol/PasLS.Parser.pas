@@ -215,6 +215,8 @@ begin
     Scanner := TPascalScanner.Create(FileResolver);
     Scanner.LogEvents:=Engine.ScannerLogEvents;
     Scanner.OnLog:=Engine.Onlog;
+    // No handlers are registered for resources, so do not report {$R *.lfm} as an error.
+    Scanner.Options:=Scanner.Options+[po_IgnoreUnknownResource];
     if not (poSkipDefaultDefs in Options) then
       begin
       Scanner.AddDefine('FPK');
