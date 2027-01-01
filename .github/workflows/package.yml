@@ -1,0 +1,105 @@
+# LeXtudio's packages of pasls for Windows and Linux; the one for macOS is built on a Mac with release.ps1. Started by hand, and it
+# publishes nothing: download the artifacts, and put them into one release together with the source code.
+name: Package pasls
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LAZARUS_VERSION: "lazarus_4_8"
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest image: its C library decides on which distributions the program starts.
+          - os: ubuntu-22.04
+            target: x86_64-linux
+          - os: ubuntu-22.04-arm
+            target: aarch64-linux
+          - os: windows-latest
+            target: x86_64-win64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FPC (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fpc
+
+      # Install FPC OOTB on Windows (portable, no installation needed)
+      - name: Install FPC (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # Download FPC OOTB for the target platform
+          FPC_VERSION="322"
+          FPC_BASE_URL="https://github.com/fredvs/freepascal-ootb/releases/download/3.2.2"
+
+          if [[ "${{ matrix.target }}" == "i386-win32" ]]; then
+            FPC_PACKAGE="fpc-ootb-${FPC_VERSION}-i386-win32.zip"
+          else
+            FPC_PACKAGE="fpc-ootb-${FPC_VERSION}-x86_64-win64.zip"
+          fi
+
+          echo "Downloading FPC OOTB: $FPC_PACKAGE"
+          curl -L -o fpc-ootb.zip "${FPC_BASE_URL}/${FPC_PACKAGE}"
+
+          # Extract to C:\fpc-ootb with 7-Zip; the runner image has no unzip
+          mkdir -p /c/fpc-ootb
+          7z x -y -oC:/fpc-ootb fpc-ootb.zip
+
+          # FPC OOTB uses fpc-ootb-32.exe or fpc-ootb-64.exe
+          if [[ "${{ matrix.target }}" == "i386-win32" ]]; then
+            FPC_EXE=$(find /c/fpc-ootb -name "fpc-ootb-32.exe" -type f | head -1)
+          else
+            FPC_EXE=$(find /c/fpc-ootb -name "fpc-ootb-64.exe" -type f | head -1)
+          fi
+          FPC_DIR=$(dirname "$FPC_EXE")
+          echo "FPC OOTB directory: $FPC_DIR"
+          echo "FPC executable: $FPC_EXE"
+
+          # List contents for debugging
+          ls -la "$FPC_DIR"
+
+          # Set FPC environment variable (detected by build_fpc.sh)
+          # Convert to Windows path for FPC
+          FPC_WIN_PATH=$(cygpath -w "$FPC_EXE")
+          echo "FPC=$FPC_WIN_PATH" >> $GITHUB_ENV
+
+          # Also add directory to PATH
+          echo "$FPC_DIR" >> $GITHUB_PATH
+
+          # Verify
+          "$FPC_EXE" -iV
+
+      - name: Download Lazarus source
+        run: |
+          git -c core.autocrlf=false clone --depth 1 --branch ${{ env.LAZARUS_VERSION }} https://gitlab.com/freepascal.org/lazarus/lazarus.git "${{ runner.temp }}/lazarus"
+        shell: bash
+
+      - name: Build and pack
+        run: ./release.ps1 -LazarusDir "${{ runner.temp }}/lazarus"
+        shell: pwsh
+
+      - name: Pack the source code
+        if: matrix.target == 'x86_64-linux'
+        run: ./release.ps1 -LazarusDir "${{ runner.temp }}/lazarus" -Source
+        shell: pwsh
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pasls-${{ matrix.target }}
+          path: dist/release/*
+          if-no-files-found: error

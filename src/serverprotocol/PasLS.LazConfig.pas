@@ -91,6 +91,9 @@ Type
     // Absolute 1st-degree search paths for this package
     Paths:            TPaths;
 
+    // The -d and -u options of this package's or project's custom options
+    Defines:          TStringArray;
+
     // List of dependencies of this package
     Dependencies:     array of TDependency;
 
@@ -106,6 +109,7 @@ Type
     procedure LoadDeps(Root: TDomNode);
     procedure LoadFromFile(const aFileName: string);
     procedure LoadPaths(Root: TDomNode);
+    procedure LoadDefines(CompilerOptions: TDomNode);
   Public
     constructor Create(aConfig : TLazProjectConfig);
     procedure Configure;
@@ -147,10 +151,13 @@ Type
     Procedure GuessCodeToolConfig;
     procedure ConfigurePaths(const Dir: string);
     procedure ConfigureSingleProject(const aProjectFile : string);
+    procedure ConfigureProjectsInFolder(const aFolder: string);
   end;
 
 procedure GuessCodeToolConfig(aTransport : TMessageTransport; aOptions: TCodeToolsOptions);
 procedure ConfigureSingleProject(aTransport : TMessageTransport; const aProjectFile : string);
+// The projects in aFolder and in the folders directly in it
+procedure ConfigureProjectsInFolder(aTransport : TMessageTransport; const aFolder : string);
 
 
 implementation
@@ -169,6 +176,18 @@ begin
   Cfg:=TLazProjectConfig.Create(aTransport,aOptions);
   try
     Cfg.GuessCodeToolConfig;
+  finally
+    Cfg.Free;
+  end;
+end;
+
+procedure ConfigureProjectsInFolder(aTransport: TMessageTransport; const aFolder: string);
+var
+  Cfg: TLazProjectConfig;
+begin
+  Cfg := TLazProjectConfig.Create(aTransport, nil);
+  try
+    Cfg.ConfigureProjectsInFolder(aFolder);
   finally
     Cfg.Free;
   end;
@@ -213,6 +232,8 @@ var
     UnitPathTemplate,
     SrcTemplate:       TDefineTemplate;
     Paths:             TPaths;
+    Define, Name,
+    Value:             String;
   begin
     DirectoryTemplate := TDefineTemplate.Create(
       'Directory', '',
@@ -250,6 +271,25 @@ var
     DirectoryTemplate.AddChild(UnitPathTemplate);
     DirectoryTemplate.AddChild(IncludeTemplate);
     DirectoryTemplate.AddChild(SrcTemplate);
+
+    for Define in Defines do
+    begin
+      Value := Copy(Define, 3, Length(Define));
+      Name  := Value;
+      if Pos(':=', Value) > 0 then
+      begin
+        Name  := Copy(Value, 1, Pos(':=', Value) - 1);
+        Value := Copy(Value, Pos(':=', Value) + 2, Length(Value));
+      end
+      else
+        Value := '1';
+      if Define[2] = 'd' then
+        DirectoryTemplate.AddChild(TDefineTemplate.Create(
+          'Define ' + Name, '', Name, Value, da_DefineRecurse))
+      else
+        DirectoryTemplate.AddChild(TDefineTemplate.Create(
+          'Undefine ' + Name, '', Name, '', da_UndefineRecurse));
+    end;
 
     CodeToolBoss.DefineTree.Add(DirectoryTemplate);
   end;
@@ -401,6 +441,30 @@ begin
   end;
 end;
 
+// Only the options of the default build mode: the server is not told which
+// build mode the client uses.
+procedure TPackage.LoadDefines(CompilerOptions: TDomNode);
+var
+  Node:    TDomNode;
+  Options,
+  Option:  String;
+begin
+  Node := CompilerOptions.FindNode('Other');
+  if Assigned(Node) then
+    Node := Node.FindNode('CustomOptions');
+  if Assigned(Node) then
+    Node := Node.Attributes.GetNamedItem('Value');
+  if not Assigned(Node) then
+    Exit;
+  Options := UTF8Encode(Node.NodeValue);
+  for Option in Options.Split([' ', #9, #10, #13], TStringSplitOptions.ExcludeEmpty) do
+    if (Length(Option) > 2) and (Option[1] = '-') and (Option[2] in ['d', 'u']) and (Option[3] in ['A'..'Z', 'a'..'z', '_']) then
+    begin
+      SetLength(Defines, Length(Defines) + 1);
+      Defines[High(Defines)] := Option;
+    end;
+end;
+
 procedure TPackage.LoadPaths(Root : TDomNode);
 var
   CompilerOptions, SearchPaths: TDomNode;
@@ -411,6 +475,8 @@ begin
   CompilerOptions := Root.FindNode('CompilerOptions');
   if not Assigned(CompilerOptions) then
     Exit;
+
+  LoadDefines(CompilerOptions);
 
   SearchPaths := CompilerOptions.FindNode('SearchPaths');
   if not Assigned(SearchPaths) then
@@ -488,7 +554,8 @@ Procedure TPackage.LoadFromFile(const aFileName : string);
 
 var
   Doc:     TXMLDocument;
-  Root:    TDomNode;
+  Root,
+  Options: TDomNode;
 
 begin
   Valid := False;
@@ -504,14 +571,21 @@ begin
         Exit;
 
       if UpperCase(ExtractFileExt(aFileName)) = '.LPK' then
-        Root := Root.FindNode('Package')
+      begin
+        Root    := Root.FindNode('Package');
+        Options := Root;
+      end
       else
-        Root := Root.FindNode('ProjectOptions');
+      begin
+        // The compiler options of a project are beside its ProjectOptions.
+        Options := Root;
+        Root    := Root.FindNode('ProjectOptions');
+      end;
 
       if not Assigned(Root) then
         Exit;
 
-      LoadPaths(Root);
+      LoadPaths(Options);
       LoadDeps(Root);
 
       Valid := True;
@@ -898,6 +972,38 @@ begin
   except
     On e : Exception do
       DebugLog('Error %s configuring single project "%s": %s',[E.ClassName,aProjectFile,E.Message]);
+  end;
+end;
+
+
+procedure TLazProjectConfig.ConfigureProjectsInFolder(const aFolder: string);
+
+  procedure ConfigureProjects(const Dir: string);
+  var
+    Projects: TStringList;
+    Project:  string;
+  begin
+    Projects := FindAllFiles(Dir, '*.lpi', False, faAnyFile and not faDirectory);
+    try
+      for Project in Projects do
+        ConfigureSingleProject(Project);
+    finally
+      Projects.Free;
+    end;
+  end;
+
+var
+  SubDirectories: TStringList;
+  Dir:            string;
+begin
+  ConfigureProjects(aFolder);
+  SubDirectories := FindAllDirectories(aFolder, False);
+  try
+    for Dir in SubDirectories do
+      if not IgnoreDirectory(Dir) then
+        ConfigureProjects(Dir);
+  finally
+    SubDirectories.Free;
   end;
 end;
 

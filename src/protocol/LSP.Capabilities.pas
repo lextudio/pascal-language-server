@@ -100,11 +100,26 @@ type
     property hierarchicalDocumentSymbolSupport: boolean read fHierarchicalDocumentSymbolSupport write fHierarchicalDocumentSymbolSupport;
   end;
 
+  { TInactiveRegionsClientCapabilities }
+
+  TInactiveRegionsClientCapabilities = class(TLSPStreamable)
+  private
+    fInactiveRegions: boolean;
+  Public
+    Procedure Assign(Source : TPersistent); override;
+  published
+    // The client shows the regions of textDocument/inactiveRegions, an
+    // extension of the protocol by clangd.
+    property inactiveRegions: boolean read fInactiveRegions write fInactiveRegions;
+  end;
+
   { TTextDocumentClientCapabilities }
 
   TTextDocumentClientCapabilities = class(TLSPStreamable)
   private
     fDocumentSymbol: TDocumentSymbolClientCapabilities;
+    fInactiveRegionsCapabilities: TInactiveRegionsClientCapabilities;
+    procedure SetInactiveRegionsCapabilities(AValue: TInactiveRegionsClientCapabilities);
     procedure SetDocumentSymbol(AValue: TDocumentSymbolClientCapabilities);
   Public
     constructor Create; override;
@@ -112,6 +127,7 @@ type
     Procedure Assign(Source : TPersistent); override;
   published
     property documentSymbol: TDocumentSymbolClientCapabilities read fDocumentSymbol write SetDocumentSymbol;
+    property inactiveRegionsCapabilities: TInactiveRegionsClientCapabilities read fInactiveRegionsCapabilities write SetInactiveRegionsCapabilities;
   end;
 
   { TClientCapabilities }
@@ -200,7 +216,26 @@ begin
     inherited Assign(Source);
 end;
 
+{ TInactiveRegionsClientCapabilities }
+
+procedure TInactiveRegionsClientCapabilities.Assign(Source : TPersistent);
+var
+  Src : TInactiveRegionsClientCapabilities absolute Source;
+begin
+  if Source is TInactiveRegionsClientCapabilities then
+    InactiveRegions := Src.InactiveRegions
+  else
+    inherited Assign(Source);
+end;
+
 { TTextDocumentClientCapabilities }
+
+procedure TTextDocumentClientCapabilities.SetInactiveRegionsCapabilities(
+  AValue: TInactiveRegionsClientCapabilities);
+begin
+  if fInactiveRegionsCapabilities=AValue then Exit;
+  fInactiveRegionsCapabilities.Assign(AValue);
+end;
 
 procedure TTextDocumentClientCapabilities.SetDocumentSymbol(
   AValue: TDocumentSymbolClientCapabilities);
@@ -213,10 +248,12 @@ constructor TTextDocumentClientCapabilities.Create;
 begin
   Inherited;
   fDocumentSymbol := TDocumentSymbolClientCapabilities.Create;
+  fInactiveRegionsCapabilities := TInactiveRegionsClientCapabilities.Create;
 end;
 
 destructor TTextDocumentClientCapabilities.Destroy;
 begin
+  FreeAndNil(fInactiveRegionsCapabilities);
   FreeAndNil(fDocumentSymbol);
   inherited Destroy;
 end;
@@ -228,6 +265,7 @@ begin
   if Source is TTextDocumentClientCapabilities then
     begin
     DocumentSymbol := Src.DocumentSymbol;
+    InactiveRegionsCapabilities := Src.InactiveRegionsCapabilities;
     end
   else
     inherited Assign(Source);

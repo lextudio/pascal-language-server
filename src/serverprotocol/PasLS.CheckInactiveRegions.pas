@@ -45,15 +45,20 @@ type
   Public
     Constructor Create(aTransport : TMessageTransport);
     procedure Execute(Code:TCodeBuffer;uri:String);
+    { The same for a client that knows clangd's textDocument/inactiveRegions }
+    procedure ExecuteForDocument(Code: TCodeBuffer; const uri: String);
     Property Transport : TMessageTransport Read FTransport;
   end;
 
 Procedure CheckInactiveRegions(aTransport : TMessageTransport; aCode : TCodeBuffer; aURI : String);
 
+var
+  // The client announced textDocument.inactiveRegionsCapabilities
+  ClientShowsInactiveRegions: Boolean = false;
 
 implementation
 
-uses PasLS.Settings, PasLS.InactiveRegions;
+uses LazUTF8, LSP.Basic, PasLS.Settings, PasLS.InactiveRegions;
 
 Procedure CheckInactiveRegions(aTransport : TMessageTransport; aCode : TCodeBuffer; aURI : String);
 begin
@@ -61,7 +66,10 @@ begin
     With TCheckInactiveRegions.Create(aTransport) do
       try
         aTransport.SendDiagnostic('Checking inactive regions');
-        Execute(aCode,aURI);
+        if ClientShowsInactiveRegions then
+          ExecuteForDocument(aCode,aURI)
+        else
+          Execute(aCode,aURI);
       finally
         Free;
       end;
@@ -129,6 +137,66 @@ begin
         end;
       end;
     // We must always send: if after an edit the previous ranges become invalid, we need to notify the client.
+    Notification.Send(Transport);
+  finally
+    Notification.Free;
+  end;
+end;
+
+procedure TCheckInactiveRegions.ExecuteForDocument(Code: TCodeBuffer; const uri: String);
+var
+  Scanner: TLinkScanner;
+
+  { Position is a 1-based index into the source in bytes; the protocol counts
+    lines and UTF-16 characters from 0 }
+  procedure SetPosition(aPosition: TPosition; Position: Integer);
+  var
+    Line, Col: Integer;
+  begin
+    Code.AbsoluteToLineCol(Position, Line, Col);
+    aPosition.line := Line - 1;
+    aPosition.character := Length(UTF8ToUTF16(Copy(Code.Source, Position - Col + 1, Col - 1)));
+  end;
+
+var
+  Notification: TDocumentInactiveRegionsNotification;
+  Region: TInactiveRange;
+  Dir: PLSDirective;
+  CursorCode: Pointer;
+  I, Position: Integer;
+begin
+  if (Code = nil) or not CodeToolBoss.ExploreUnitDirectives(Code, Scanner) then
+    exit;
+  Notification := TDocumentInactiveRegionsNotification.Create;
+  try
+    Notification.RegionsParams.textDocument.uri := uri;
+    Region := nil;
+    for I := 0 to Scanner.DirectiveCount - 1 do
+      begin
+      Dir := Scanner.Directives[I];
+      if Dir^.Code <> Pointer(Code) then
+        continue;
+      Scanner.CleanedPosToCursor(Dir^.CleanPos, Position, CursorCode);
+      case Dir^.State of
+        lsdsInactive:
+          if Region = nil then
+            begin
+            Region := Notification.RegionsParams.regions.Add;
+            // the code after the directive
+            SetPosition(Region.start, Position + FindCommentEnd(Scanner.CleanedSrc, Dir^.CleanPos, Scanner.NestedComments) - Dir^.CleanPos);
+            end;
+        lsdsActive:
+          if Region <> nil then
+            begin
+            SetPosition(Region.&end, Position);
+            Region := nil;
+            end;
+      end;
+      end;
+    // without an {$ENDIF}: to the end of the file
+    if Region <> nil then
+      SetPosition(Region.&end, Code.SourceLength + 1);
+    // Also without a region: the client has to forget the previous ones.
     Notification.Send(Transport);
   finally
     Notification.Free;

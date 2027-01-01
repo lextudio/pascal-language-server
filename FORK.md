@@ -2,7 +2,7 @@
 
 This is LeXtudio's build of the [Pascal Language Server](https://github.com/genericptr/pascal-language-server), for
 [opendevelop-pascal](https://github.com/lextudio/opendevelop-pascal). It is the `trunk` of upstream at `23290450` with pull requests that
-are still open there, and one change of our own. The license is the same as upstream's: GPL, version 3 or later ([COPYING](COPYING)).
+are still open there, and changes of our own. The license is the same as upstream's: GPL, version 3 or later ([COPYING](COPYING)).
 
 Everything here is meant to go back to upstream. When upstream takes a change, we drop ours.
 
@@ -22,10 +22,23 @@ Everything here is meant to go back to upstream. When upstream takes a change, w
 
 The commits keep their authors and name the commit they were picked from.
 
-## Our own change
+## Our own changes
 
 - The syntax check accepts `{$R *.lfm}` and other resources without a handler. Before, it reported `No support for resources of type "lfm"`
   in each form unit and stopped there, so that real errors after this line were not reported.
+- A client that announces clangd's `textDocument.inactiveRegionsCapabilities` gets the code that `{$IFDEF}` leaves out as clangd's
+  [`textDocument/inactiveRegions`](https://clangd.llvm.org/extensions#inactive-regions), with the positions of the protocol. Other clients
+  get `pasls.inactiveRegions` as before.
+- Without the setting `program`, the projects (`.lpi`) in the opened folder and in the folders directly in it are read.
+- The compiler options of a project are read. Before, they were looked for in the wrong place of the `.lpi` file, so its unit and include
+  paths had no effect.
+- `-d` and `-u` in the custom options of a project or package are defines of its sources. Only the default build mode is read.
+
+## Packages
+
+[`release.ps1`](release.ps1) builds `pasls` for the machine it runs on and packs it with its license and a note about its source code;
+with `-Source` it packs the source code, with the parts of Lazarus that are compiled into `pasls`. The workflow "Package pasls" does the
+same for Windows and Linux. All files of a release come from one commit and one tag of Lazarus, and are published together.
 
 ## Pull requests that are not in this branch
 

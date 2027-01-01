@@ -95,7 +95,7 @@ type
 implementation
 uses
   SysUtils, RegExpr, IdentCompletionTool, DefineTemplates,
-  PasLS.CodeUtils;
+  PasLS.CodeUtils, PasLS.CheckInactiveRegions;
 
 const
   kStatusPrefix = '✓ ';
@@ -435,6 +435,11 @@ begin
     else
       SetClientCapabilities(false);
 
+    ClientShowsInactiveRegions := Assigned(Params.capabilities) and
+      Assigned(Params.capabilities.textDocument) and
+      Assigned(Params.capabilities.textDocument.inactiveRegionsCapabilities) and
+      Params.capabilities.textDocument.inactiveRegionsCapabilities.inactiveRegions;
+
     // replace macros in server settings
     Macros.Add('tmpdir', GetTempDir(true));
     Macros.Add('root', URIToPath(Params.rootUri));
@@ -474,7 +479,9 @@ begin
     if Assigned(Opt) then
       Proj := ServerSettings.&program;
     if (Proj <> '') and FileExists(Proj) then
-      ConfigureSingleProject(Transport, Proj);
+      ConfigureSingleProject(Transport, Proj)
+    else if (Proj = '') and (CodeToolsOptions.ProjectDir <> '') then
+      ConfigureProjectsInFolder(Transport, CodeToolsOptions.ProjectDir);
 
     // load the symbol manager if it's enabled
     if ServerSettings.documentSymbols or ServerSettings.workspaceSymbols then

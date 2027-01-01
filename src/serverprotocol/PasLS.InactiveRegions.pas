@@ -27,7 +27,7 @@ uses
   { Rtl }
   SysUtils, Classes,
   { Pasls }
-  LSP.Base, LSP.BaseTypes, LSP.Messages;
+  LSP.Base, LSP.BaseTypes, LSP.Basic, LSP.Messages;
 
 type
   { TInputRegion }
@@ -77,6 +77,57 @@ type
     constructor Create; override;
     Property InactiveRegionParams: TInactiveRegionParams Read GetParams;
     destructor Destroy; override;
+  end;
+
+  { TInactiveRange: a range as an item of a list }
+
+  TInactiveRange = class(TCollectionItem)
+  private
+    fRange: TRange;
+    function GetEnd: TPosition;
+    function GetStart: TPosition;
+    procedure SetEnd(AValue: TPosition);
+    procedure SetStart(AValue: TPosition);
+  public
+    constructor Create(aCollection: TCollection); override;
+    destructor Destroy; override;
+    procedure Assign(aSource: TPersistent); override;
+  published
+    property start: TPosition read GetStart write SetStart;
+    property &end: TPosition read GetEnd write SetEnd;
+  end;
+
+  TInactiveRanges = specialize TGenericCollection<TInactiveRange>;
+
+  { TDocumentInactiveRegionsParams }
+
+  TDocumentInactiveRegionsParams = class(TLSPStreamable)
+  private
+    fTextDocument: TTextDocumentIdentifier;
+    fRegions: TInactiveRanges;
+    procedure SetRegions(AValue: TInactiveRanges);
+    procedure SetTextDocument(AValue: TTextDocumentIdentifier);
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+  published
+    property textDocument: TTextDocumentIdentifier read fTextDocument write SetTextDocument;
+    // Their lines and characters are zero-based, as in the protocol.
+    property regions: TInactiveRanges read fRegions write SetRegions;
+  end;
+
+  { TDocumentInactiveRegionsNotification }
+  { clangd's extension of the protocol for the same: for clients that announce
+    textDocument.inactiveRegionsCapabilities.inactiveRegions.
+    https://clangd.llvm.org/extensions#inactive-regions }
+
+  TDocumentInactiveRegionsNotification = class(TNotificationMessage)
+  private
+    function GetParams: TDocumentInactiveRegionsParams;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    property RegionsParams: TDocumentInactiveRegionsParams read GetParams;
   end;
 
 implementation
@@ -132,6 +183,95 @@ begin
 end;
 
 destructor TInactiveRegionsNotification.Destroy;
+begin
+  FreeAndNil(fparams);
+  inherited;
+end;
+
+{ TInactiveRange }
+
+constructor TInactiveRange.Create(aCollection: TCollection);
+begin
+  inherited Create(aCollection);
+  fRange := TRange.Create;
+end;
+
+destructor TInactiveRange.Destroy;
+begin
+  FreeAndNil(fRange);
+  inherited Destroy;
+end;
+
+procedure TInactiveRange.Assign(aSource: TPersistent);
+begin
+  if aSource is TInactiveRange then
+    fRange.Assign(TInactiveRange(aSource).fRange)
+  else
+    inherited Assign(aSource);
+end;
+
+function TInactiveRange.GetStart: TPosition;
+begin
+  Result := fRange.start;
+end;
+
+function TInactiveRange.GetEnd: TPosition;
+begin
+  Result := fRange.&end;
+end;
+
+procedure TInactiveRange.SetStart(AValue: TPosition);
+begin
+  fRange.start := AValue;
+end;
+
+procedure TInactiveRange.SetEnd(AValue: TPosition);
+begin
+  fRange.&end := AValue;
+end;
+
+{ TDocumentInactiveRegionsParams }
+
+constructor TDocumentInactiveRegionsParams.Create;
+begin
+  inherited Create;
+  fTextDocument := TTextDocumentIdentifier.Create;
+  fRegions := TInactiveRanges.Create;
+end;
+
+destructor TDocumentInactiveRegionsParams.Destroy;
+begin
+  FreeAndNil(fRegions);
+  FreeAndNil(fTextDocument);
+  inherited Destroy;
+end;
+
+procedure TDocumentInactiveRegionsParams.SetRegions(AValue: TInactiveRanges);
+begin
+  if fRegions = AValue then Exit;
+  fRegions.Assign(AValue);
+end;
+
+procedure TDocumentInactiveRegionsParams.SetTextDocument(AValue: TTextDocumentIdentifier);
+begin
+  if fTextDocument = AValue then Exit;
+  fTextDocument.Assign(AValue);
+end;
+
+{ TDocumentInactiveRegionsNotification }
+
+function TDocumentInactiveRegionsNotification.GetParams: TDocumentInactiveRegionsParams;
+begin
+  Result := (inherited Params) as TDocumentInactiveRegionsParams;
+end;
+
+constructor TDocumentInactiveRegionsNotification.Create;
+begin
+  params := TDocumentInactiveRegionsParams.Create;
+  method := 'textDocument/inactiveRegions';
+end;
+
+destructor TDocumentInactiveRegionsNotification.Destroy;
 begin
   FreeAndNil(fparams);
   inherited;
