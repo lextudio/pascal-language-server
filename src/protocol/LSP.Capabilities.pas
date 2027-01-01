@@ -162,6 +162,8 @@ type
     fImplementationProvider: boolean;
     fCodeActionProvider: boolean;
     fDocumentHighlightProvider: boolean;
+    fDocumentFormattingProvider: boolean;
+    fDocumentRangeFormattingProvider: boolean;
     fDocumentSymbolProvider: boolean;
     fWorkspaceSymbolProvider: boolean;
     fSignatureHelpProvider: TSignatureHelpOptions;
@@ -192,6 +194,8 @@ type
     property implementationProvider: boolean read fImplementationProvider write fImplementationProvider;
     property codeActionProvider: boolean read fCodeActionProvider write fCodeActionProvider;
     property documentHighlightProvider: boolean read fDocumentHighlightProvider write fDocumentHighlightProvider;
+    property documentFormattingProvider: boolean read fDocumentFormattingProvider write fDocumentFormattingProvider;
+    property documentRangeFormattingProvider: boolean read fDocumentRangeFormattingProvider write fDocumentRangeFormattingProvider;
     property documentSymbolProvider: boolean read fDocumentSymbolProvider write fDocumentSymbolProvider;
     property workspaceSymbolProvider: boolean read fWorkspaceSymbolProvider write fWorkspaceSymbolProvider;
     property signatureHelpProvider: TSignatureHelpOptions read fSignatureHelpProvider write SetSignatureHelpProvider;
@@ -482,6 +486,8 @@ begin
     ImplementationProvider:=Src.ImplementationProvider;
     CodeActionProvider:=Src.CodeActionProvider;
     DocumentHighlightProvider:=Src.DocumentHighlightProvider;
+    DocumentFormattingProvider:=Src.DocumentFormattingProvider;
+    DocumentRangeFormattingProvider:=Src.DocumentRangeFormattingProvider;
     DocumentSymbolProvider:=Src.DocumentSymbolProvider;
     WorkspaceSymbolProvider:=Src.WorkspaceSymbolProvider;
     SignatureHelpProvider:=Src.SignatureHelpProvider;
@@ -506,6 +512,8 @@ begin
     'implementationProvider': Result := 'Go to implementation support';
     'codeActionProvider': Result := 'Code action support';
     'documentHighlightProvider': Result := 'Document highlight support';
+    'documentFormattingProvider': Result := 'Document formatting support';
+    'documentRangeFormattingProvider': Result := 'Formatting support for a part of a document';
     'documentSymbolProvider': Result := 'Document symbols support';
     'workspaceSymbolProvider': Result := 'Workspace symbols support';
     'signatureHelpProvider': Result := 'Signature help support';

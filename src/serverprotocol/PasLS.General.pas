@@ -619,6 +619,8 @@ begin
   referencesProvider := true;
   callHierarchyProvider := true;
   documentHighlightProvider := true;
+  documentFormattingProvider := true;
+  documentRangeFormattingProvider := true;
 
   // NOTE: inlay hints are disabled because they were performing poorly
   // and I felt like they were unsable in real use.

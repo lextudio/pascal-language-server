@@ -146,6 +146,10 @@
         <Filename Value="PasLS.CallHierarchy.pas"/>
         <UnitName Value="PasLS.CallHierarchy"/>
       </Item>
+      <Item>
+        <Filename Value="PasLS.Formatting.pas"/>
+        <UnitName Value="PasLS.Formatting"/>
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>

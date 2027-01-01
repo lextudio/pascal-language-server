@@ -26,7 +26,7 @@ uses
   { RTL/FCL }
   Classes, SysUtils, SyncObjs,
   { JCF }
-  ConvertTypes,FileConverter,
+  ConvertTypes,Converter,FileConverter,
   { LSP }
   LSP.Messages;
 
@@ -41,6 +41,8 @@ Type
     FFileName: String;
     FTransport: TMessageTransport;
     FLock : TCriticalSection;
+    FFirstError : String;
+    FFirstErrorLine : Integer;
     procedure DoMessage(const psUnit, psMessage: string;
       const peMessageType: TStatusMessageType; const piY, piX: integer);
   protected
@@ -58,6 +60,10 @@ Type
     Constructor Create(aTransport : TMessageTransport);
     Destructor Destroy; override;
     Procedure Process(const aFileName : String; const aConfigurationFile : String);
+    // Formats a text without a file. The setting of Lazarus or JCF in aConfigurationFile wins over the tab size and the
+    // spaces; these apply to the default configuration. False, with the reason and the line, if the text cannot be parsed.
+    Function FormatText(const aFileName, aText, aConfigurationFile : String; aTabSize : Integer; aInsertSpaces : Boolean;
+      out aFormatted, aError : String; out aErrorLine : Integer) : Boolean;
     Property Transport : TMessageTransport read FTransport;
   end;
 
@@ -77,6 +83,11 @@ var
 begin
   writestr(S,peMessageType);
   Delete(S,1,2); // remove prefix.
+  if (FFirstError='') and (peMessageType in [mtException,mtParseError]) then
+    begin
+    FFirstError:=psMessage;
+    FFirstErrorLine:=piY;
+    end;
   Msg:=Format('[%s] %s(%d,%d): %s',[S,psUnit,piY-1,piX-1,psMessage]);
   Transport.SendDiagnostic(Msg);
 end;
@@ -333,6 +344,56 @@ begin
   end;
 
 end;
+
+function TFileFormatter.FormatText(const aFileName, aText, aConfigurationFile: String;
+  aTabSize: Integer; aInsertSpaces: Boolean; out aFormatted, aError: String; out aErrorLine: Integer): Boolean;
+var
+  Conv: TConverter;
+begin
+  aFormatted:='';
+  aError:='';
+  aErrorLine:=-1;
+  Lock;
+  try
+    FFirstError:='';
+    if (aConfigurationFile<>'') and FileExists(aConfigurationFile) then
+      FormatSettingsFromFile(aConfigurationFile)
+    else
+      begin
+      DefaultConfiguration;
+      if aTabSize>0 then
+        begin
+        FormattingSettings.Indent.IndentSpaces:=aTabSize;
+        FormattingSettings.Indent.IndentBeginEndSpaces:=aTabSize;
+        FormattingSettings.Spaces.SpacesPerTab:=aTabSize;
+        FormattingSettings.Spaces.SpacesForTab:=aTabSize;
+        FormattingSettings.Spaces.TabsToSpaces:=aInsertSpaces;
+        FormattingSettings.Spaces.SpacesToTabs:=not aInsertSpaces;
+        end;
+      end;
+    Conv:=TConverter.Create;
+    try
+      Conv.GuiMessages:=False;
+      Conv.OnStatusMessage:=@DoMessage;
+      Conv.FileName:=aFileName;
+      Conv.InputCode:=aText;
+      Conv.Convert;
+      Result:=not Conv.ConvertError;
+      if Result then
+        aFormatted:=Conv.OutputCode
+      else
+        begin
+        aError:=FFirstError;
+        aErrorLine:=FFirstErrorLine;
+        end;
+    finally
+      Conv.Free;
+    end;
+  finally
+    Unlock;
+  end;
+end;
+
 initialization
   SetJcfUIClass(TJcfUINull.create);
 end.

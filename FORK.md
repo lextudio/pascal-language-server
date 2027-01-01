@@ -32,6 +32,9 @@ The commits keep their authors and name the commit they were picked from.
 - Without the setting `program`, the projects (`.lpi`) in the opened folder and in the folders directly in it are read.
 - The compiler options of a project are read. Before, they were looked for in the wrong place of the `.lpi` file, so its unit and include
   paths had no effect.
+- `textDocument/formatting` and `textDocument/rangeFormatting`, with the Jedi Code Formatter that `pasls.formatCode` uses. They work on the
+  text in the editor, not on the file, and answer with the lines that change. The initialization option `formattingConfig` names a settings
+  file, such as the `jcfsettings.cfg` of Lazarus. A text that the formatter cannot parse stays as it is, and a message says why.
 - `-d` and `-u` in the custom options of a project or package are defines of its sources. Only the default build mode is read.
 
 ## Packages

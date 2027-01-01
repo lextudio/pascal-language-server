@@ -82,6 +82,7 @@ type
     fFPCOptions: TStrings;
     fExcludeWorkspaceFolders: TStrings;
     fCodeToolsConfig: String;
+    fFormattingConfig: String;
     fMaximumCompletions: Integer;
     fOverloadPolicy: TOverloadPolicy;
     fConfig: String;
@@ -104,6 +105,9 @@ type
     property fpcOptions: TStrings read fFPCOptions write SetFPCOptions;
     // Optional codetools.config file to load settings from
     property codeToolsConfig: String read fCodeToolsConfig write fCodeToolsConfig;
+    // Optional settings file of the Jedi Code Formatter for 'textDocument/formatting',
+    // such as the jcfsettings.cfg of Lazarus
+    property formattingConfig: String read fFormattingConfig write fFormattingConfig;
     // Maximum number of completion items to be returned
     // if the threshold is reached then CompletionList.isIncomplete = true
     property maximumCompletions: Integer read fMaximumCompletions write fMaximumCompletions;
@@ -270,6 +274,7 @@ var
   I: integer;
 begin
   &program := ReplaceMacro(&program);
+  formattingConfig := ReplaceMacro(formattingConfig);
   {$IFDEF USE_SQLITE}
   symbolDatabase := ReplaceMacro(symbolDatabase);
   {$ENDIF}
@@ -298,6 +303,7 @@ begin
     FPCOptions:=Src.fpcOptions;
     ExcludeWorkspaceFolders:=Src.ExcludeWorkspaceFolders;
     CodeToolsConfig:=Src.CodeToolsConfig;
+    FormattingConfig:=Src.FormattingConfig;
     MaximumCompletions:=Src.MaximumCompletions;
     OverloadPolicy:=Src.OverloadPolicy;
     Config:=Src.Config;
@@ -363,6 +369,7 @@ begin
     'symbolDatabase': Result := 'Path to SQLite3 database for symbols (requires USE_SQLITE)';
     {$ENDIF}
     'fpcOptions': Result := 'FPC compiler options (passed to Code Tools)';
+    'formattingConfig': Result := 'Optional settings file of the Jedi Code Formatter';
     'codeToolsConfig': Result := 'Optional codetools.config file to load settings from';
     'maximumCompletions': Result := 'Maximum number of completion items to be returned';
     'overloadPolicy': Result := 'Policy which determines how overloaded document symbols are displayed';

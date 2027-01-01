@@ -127,6 +127,10 @@
         <Filename Value="LSP.CallHierarchy.pas"/>
         <UnitName Value="LSP.CallHierarchy"/>
       </Item>
+      <Item>
+        <Filename Value="LSP.Formatting.pas"/>
+        <UnitName Value="LSP.Formatting"/>
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>
