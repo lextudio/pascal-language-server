@@ -56,7 +56,21 @@ Type
 
 implementation
 
-uses PasLS.CheckInactiveRegions, PasLS.Diagnostics;
+uses PasLS.CheckInactiveRegions, PasLS.Diagnostics, PasLS.Engine, PasLS.Settings;
+
+// A text of the editor. Without the mark, CodeTools reads the file again when it finds another text on the disk, and the changes are lost.
+procedure SetEditorText(Code: TCodeBuffer; const Text: string);
+begin
+  Code.Source := Text;
+  Code.Modified := True;
+end;
+
+// What it needs is there when the first question comes.
+procedure PrepareFile(Code: TCodeBuffer);
+begin
+  if not ServerSettings.useCodeTools then
+    PascalEngine.Prepare(Code.Filename);
+end;
 
 { TDidChangeTextDocument }
 
@@ -85,14 +99,16 @@ begin with Params do
             //Code.Replace(StartPos, EndPos - StartPos, TTextDocumentContentChangeEvent(Change).text);
           end
         else }
-        Code.Source := TTextDocumentContentChangeEvent(Change).text;
-
-        // Ryan, uncomment this to have a syntax check at
-        // CheckSyntax(Self.Transport,Code);
+        SetEditorText(Code, TTextDocumentContentChangeEvent(Change).text);
 
         if SymbolManager <> nil then
           SymbolManager.FileModified(Code);
       end;
+      if Code <> nil then
+        begin
+        DiagnosticsHandler.CheckSyntax(Transport, Code, True);
+        PrepareFile(Code);
+        end;
       // DoLog( 'Synched text in %d ms',[MilliSecondsBetween(Now, StartTime)]);
     end;
 end;
@@ -102,11 +118,21 @@ end;
 procedure TDidCloseTextDocument.Process(var Params : TDidCloseTextDocumentParams);
 var
   FileName, FullPath: String;
+  Code: TCodeBuffer;
 begin
+  FullPath := Params.textDocument.LocalPath;
+  // From now on the file on the disk counts.
+  Code := CodeToolBoss.FindFile(FullPath);
+  if Code <> nil then
+  begin
+    Code.Modified := False;
+    if FileExists(Code.Filename) and Code.FileNeedsUpdate then
+      Code.Reload;
+  end;
+
   if SymbolManager = nil then
     Exit;
 
-  FullPath := Params.textDocument.LocalPath;
   FileName := ExtractFileName(FullPath);
 
   // Distinguish between workspace files and external files
@@ -168,7 +194,7 @@ begin
         Code :=CodeToolBoss.CreateFile(Path);
       end;
     //allways update the source from the opened document
-    Code.Source:=textDocument.text;
+    SetEditorText(Code, textDocument.text);
 
     DiagnosticsHandler.CheckSyntax(Transport,Code);
   
@@ -176,6 +202,7 @@ begin
 
     if SymbolManager <> nil then
       SymbolManager.Reload(Code, True);
+    PrepareFile(Code);
   end;
 end;
 

@@ -27,6 +27,8 @@ uses
   Classes, SysUtils, LSP.Base, LSP.Messages, fpjson;
 
 Type
+  // Does a small part of the work that can be done before anybody asks for it. False if nothing is left.
+  TIdleFunction = function: Boolean;
 
   { TTextLSPContext }
   PText = ^Text;
@@ -46,11 +48,50 @@ Type
 
 
 
+var
+  // Called again and again while no message waits.
+  OnIdle: TIdleFunction = nil;
+
 Procedure SetupTextLoop(var aInput,aOutput,aError : Text);
 Procedure RunMessageLoop(var aInput,aOutput,aError : Text; aContext : TLSPContext);
 procedure DebugSendMessage(var aFile : Text; aContext : TLSPContext; const aMethod, aParams: String);
 
 implementation
+
+{$ifdef unix}
+uses
+  BaseUnix;
+{$endif}
+{$ifdef windows}
+uses
+  Windows;
+{$endif}
+
+// True also at the end of the input, and where it cannot be known.
+function HasInput(var aFile: Text): Boolean;
+{$ifdef unix}
+var
+  Handles: TFDSet;
+{$endif}
+{$ifdef windows}
+var
+  Available: DWORD;
+{$endif}
+begin
+  Result := True;
+  if TextRec(aFile).BufPos < TextRec(aFile).BufEnd then
+    exit;
+{$ifdef unix}
+  fpFD_ZERO(Handles);
+  fpFD_SET(TextRec(aFile).Handle, Handles);
+  Result := fpSelect(TextRec(aFile).Handle + 1, @Handles, nil, nil, 0) <> 0;
+{$endif}
+{$ifdef windows}
+  Available := 0;
+  if PeekNamedPipe(TextRec(aFile).Handle, nil, 0, nil, @Available, nil) then
+    Result := Available > 0;
+{$endif}
+end;
 
 Procedure SetupTextLoop(var aInput,aOutput,aError : Text);
 
@@ -162,8 +203,11 @@ begin
       IO:=aContext.Transport as TLSPTextTransport
     else
       IO:=TLSPTextTransport.Create(@aOutput,@aError);
-    while not EOF(aInput) do
-      begin
+    repeat
+      while Assigned(OnIdle) and not HasInput(aInput) and OnIdle() do
+        ;
+      if EOF(aInput) then
+        break;
       Request:=ReadRequest(aInput,aContext);
       // log request payload
       if VerboseDebugging then
@@ -185,7 +229,7 @@ begin
       else
         aContext.Log('No response to request');
       FreeAndNil(Request);
-      end;
+    until False;
   finally
     if IO<>aContext.Transport then
       IO.Free;

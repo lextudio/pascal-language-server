@@ -53,6 +53,8 @@ Type
 
 implementation
 
+uses
+  PasLS.Settings, PasLS.Navigation;
 
 function TDocumentHighlightRequest.Process(var Params: TDocumentHighlightParams): TDocumentHighlightItems;
 var
@@ -65,6 +67,11 @@ begin
   Result:=TDocumentHighlightItems.Create;
   with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      begin
+        FindHighlights(textDocument.LocalPath, position, Result);
+        exit;
+      end;
     Code := CodeToolBoss.FindFile(textDocument.LocalPath);
     X := position.character + 1;
     Y := position.line + 1;

@@ -241,7 +241,7 @@ var
   Item: TJSONObject;
 begin
   Item := Prepare(15, 25);
-  Code := CodeToolBoss.FindFile(URIToPath(FUri));
+  Code := CodeToolBoss.LoadFile(URIToPath(FUri), false, false);
   Saved := Code.Source;
   try
     Code.Source := StringReplace(Saved, 'Leaf; Leaf;', 'Leaf;', []);

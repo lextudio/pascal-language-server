@@ -13,7 +13,7 @@ uses
   Classes, SysUtils, fpcunit, testregistry, fpjson, jsonparser,
   CodeCache, CodeToolManager, LazFileUtils,
   LSP.Messages, LSP.Streaming, LSP.Basic, LSP.General,
-  PasLS.General, PasLS.Settings, PasLS.CheckInactiveRegions;
+  PasLS.General, PasLS.Settings, PasLS.CheckInactiveRegions, PasLS.Projects;
 
 type
 
@@ -256,7 +256,7 @@ begin
       Free;
     end;
   Initialize(ClangdCapabilities);
-  UnitPath := CodeToolBoss.GetUnitPathForDirectory(FDir);
+  UnitPath := Projects.OptionsFor(FDir + PathDelim + 'regions.pas').UnitPaths.CommaText;
   AssertTrue('Unit path: ' + UnitPath, Pos(FDir + PathDelim + 'shapes', UnitPath) > 0);
 end;
 

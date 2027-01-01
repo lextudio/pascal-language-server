@@ -43,7 +43,7 @@ Type
 
 implementation
 
-uses PasLS.InvertAssign, PasLS.ApplyEdit, CodeToolManager, CodeCache, FindDeclarationTool;
+uses PasLS.Settings, PasLS.Changes, PasLS.InvertAssign, PasLS.ApplyEdit, CodeToolManager, CodeCache, FindDeclarationTool;
 
 { TInvertAssignmentCommand }
 
@@ -96,7 +96,10 @@ begin
     Range:=TRange.Create;
     Range.Start:=sPos;
     Range.&End:=ePos;
-    InvertAssignment(documentURI,Range);
+    if not ServerSettings.useCodeTools then
+      InvertAssignmentsIn(Transport,documentURI,Range)
+    else
+      InvertAssignment(documentURI,Range);
   finally
     sPos.Free;
     ePos.Free;

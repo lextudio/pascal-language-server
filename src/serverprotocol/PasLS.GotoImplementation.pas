@@ -42,7 +42,7 @@ type
 implementation
 
 uses
-  PasLS.Diagnostics, LSP.Diagnostics, PasLS.CodeUtils;
+  PasLS.Diagnostics, LSP.Diagnostics, PasLS.CodeUtils, PasLS.Settings, PasLS.Navigation;
   
 function TGotoImplementation.Process(var Params: TTextDocumentPositionParams): TLocation;
 var
@@ -53,6 +53,8 @@ var
   RevertableJump: boolean;
 begin with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      exit(ImplementationAt(textDocument.LocalPath, position));
     Code := CodeToolBoss.FindFile(TextDocument.LocalPath);
     X := position.character;
     Y := position.line;

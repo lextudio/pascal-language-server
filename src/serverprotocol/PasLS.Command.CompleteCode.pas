@@ -44,7 +44,7 @@ Type
 
 implementation
 
-uses PasLS.ApplyEdit, CodeToolManager, CodeCache, SourceChanger, FindDeclarationTool;
+uses PasLS.Settings, PasLS.Changes, PasLS.ApplyEdit, CodeToolManager, CodeCache, SourceChanger, FindDeclarationTool;
 
 procedure TCompleteCodeCommand.CompleteCode(DocumentURI: TDocumentUri; line, column: integer);
 
@@ -112,7 +112,10 @@ begin
   documentURI := aArguments.Strings[0];
   position := specialize TLSPStreaming<TPosition>.ToObject(aArguments.Objects[1].AsJSON);
   try
-    CompleteCode(documentURI, position.line, position.character);
+    if not ServerSettings.useCodeTools then
+      CompleteCodeAt(Transport, documentURI, position)
+    else
+      CompleteCode(documentURI, position.line, position.character);
   finally
     Position.Free;
   end;

@@ -45,6 +45,8 @@ type
   Public
     Constructor Create(aTransport : TMessageTransport);
     procedure Execute(Code:TCodeBuffer;uri:String);
+    { Both, with the directives as pascal-frontend reads them }
+    procedure ExecuteSyntax(Code: TCodeBuffer; const uri: String);
     { The same for a client that knows clangd's textDocument/inactiveRegions }
     procedure ExecuteForDocument(Code: TCodeBuffer; const uri: String);
     Property Transport : TMessageTransport Read FTransport;
@@ -58,7 +60,7 @@ var
 
 implementation
 
-uses LazUTF8, LSP.Basic, PasLS.Settings, PasLS.InactiveRegions;
+uses LazUTF8, LSP.Basic, PasSyntax.Lexer, PasSyntax.Parser, PasLS.Settings, PasLS.Syntax, PasLS.InactiveRegions;
 
 Procedure CheckInactiveRegions(aTransport : TMessageTransport; aCode : TCodeBuffer; aURI : String);
 begin
@@ -66,7 +68,9 @@ begin
     With TCheckInactiveRegions.Create(aTransport) do
       try
         aTransport.SendDiagnostic('Checking inactive regions');
-        if ClientShowsInactiveRegions then
+        if not ServerSettings.useCodeTools then
+          ExecuteSyntax(aCode,aURI)
+        else if ClientShowsInactiveRegions then
           ExecuteForDocument(aCode,aURI)
         else
           Execute(aCode,aURI);
@@ -78,6 +82,64 @@ end;
 constructor TCheckInactiveRegions.Create(aTransport: TMessageTransport);
 begin
   FTransport:=aTransport;
+end;
+
+procedure TCheckInactiveRegions.ExecuteSyntax(Code: TCodeBuffer; const uri: String);
+var
+  Tree: TSyntaxResult;
+  Item: TTrivia;
+  Notification: TInactiveRegionsNotification;
+  DocumentNotification: TDocumentInactiveRegionsNotification;
+  Region: TInputRegion;
+  Range: TInactiveRange;
+  Positions: TSourcePositions;
+  Line, Character: Integer;
+begin
+  if Code = nil then
+    exit;
+  Tree := ParseCode(Code);
+  Positions := TSourcePositions.Create(Code.Source);
+  Notification := TInactiveRegionsNotification.Create;
+  DocumentNotification := TDocumentInactiveRegionsNotification.Create;
+  try
+    Notification.InactiveRegionParams.uri := uri;
+    DocumentNotification.RegionsParams.textDocument.uri := uri;
+    for Item in Tree.Trivia do
+      begin
+      if Item.Kind <> TTriviaKind.Inactive then
+        continue;
+      Range := DocumentNotification.RegionsParams.regions.Add;
+      Positions.GetPosition(Item.Start, Line, Character);
+      Range.start.line := Line;
+      Range.start.character := Character;
+      Positions.GetPosition(Item.Stop, Line, Character);
+      Range.&end.line := Line;
+      Range.&end.character := Character;
+      // This one counts from 1, and in bytes.
+      Region := Notification.InactiveRegionParams.regions.Add;
+      Code.AbsoluteToLineCol(Item.Start + 1, Line, Character);
+      Region.startLine := Line;
+      Region.startCol := Character;
+      if Item.Stop < Code.SourceLength then
+        begin
+        Code.AbsoluteToLineCol(Item.Stop + 1, Line, Character);
+        Region.endLine := Line;
+        Region.endCol := Character;
+        end
+      else
+        Region.endLine := 999999;
+      end;
+    // Also without a region: the client has to forget the previous ones.
+    if ClientShowsInactiveRegions then
+      DocumentNotification.Send(Transport)
+    else
+      Notification.Send(Transport);
+  finally
+    DocumentNotification.Free;
+    Notification.Free;
+    Positions.Free;
+    Tree.Root.Release;
+  end;
 end;
 
 procedure TCheckInactiveRegions.Execute(Code:TCodeBuffer;uri:String);

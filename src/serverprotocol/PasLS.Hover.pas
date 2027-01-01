@@ -39,7 +39,7 @@ Type
 implementation
 
 uses
-  SysUtils, Classes, BasicCodeTools;
+  SysUtils, Classes, BasicCodeTools, PasLS.Settings, PasLS.Navigation;
 
 function ExtractPasDocComments(Code: TCodeBuffer; X, Y: Integer): String;
 var
@@ -130,6 +130,8 @@ var
   DeclX, DeclY, NewTopLine: Integer;
 begin with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      exit(HoverAt(textDocument.LocalPath, position));
     Code := CodeToolBoss.FindFile(textDocument.LocalPath);
     X := position.character;
     Y := position.line;

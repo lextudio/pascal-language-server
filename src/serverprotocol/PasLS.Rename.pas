@@ -58,7 +58,7 @@ type
 implementation
 
 uses
-  PasLS.Settings, PasLS.Diagnostics, PasLS.CodeUtils;
+  PasLS.Settings, PasLS.Diagnostics, PasLS.CodeUtils, PasLS.Navigation;
 
 { TRenameRequest }
 
@@ -84,6 +84,8 @@ begin
   
   with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      exit(RenameAt(textDocument.LocalPath, position, newName));
     Path := textDocument.LocalPath;
     X := position.character + 1;  // Convert to 1-based
     Y := position.line + 1;       // Convert to 1-based
@@ -211,6 +213,8 @@ begin
   
   with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      exit(PrepareRenameAt(textDocument.LocalPath, position));
     Code := CodeToolBoss.FindFile(textDocument.LocalPath);
     if Code = nil then
       Code := CodeToolBoss.LoadFile(textDocument.LocalPath, false, false);

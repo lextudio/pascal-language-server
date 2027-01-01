@@ -309,7 +309,7 @@ uses
   CodeAtom,
   FindDeclarationTool, KeywordFuncLists,PascalParserTool,
   { Protocol }
-  PasLS.Settings;
+  PasLS.Settings, PasLS.DocumentSymbol;
 
 function GetSymbolMode: TSymbolMode;
 begin
@@ -2325,6 +2325,15 @@ begin
   Entry := GetEntry(Code);
   if not Always and not Entry.RequestReload then
     exit;
+
+  if not ServerSettings.useCodeTools then
+    begin
+      Entry.Clear;
+      CollectSymbols(Code, Entry.Symbols);
+      Entry.SerializeSymbols;
+      DoLog('Reloaded %s in %d ms', [Code.FileName, MilliSecondsBetween(Now,StartTime)]);
+      exit;
+    end;
 
   if not CodeToolBoss.Explore(Code, Tool, false, false) then
     begin

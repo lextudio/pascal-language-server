@@ -23,12 +23,13 @@ unit PasLS.Formatting;
 interface
 
 uses
-  LSP.Base, LSP.Basic, LSP.Formatting;
+  LSP.Base, LSP.Basic, LSP.Formatting, PasSyntax.Format;
 
 type
   { TDocumentFormattingRequest
 
-    Formats the text of the editor with the Jedi Code Formatter, and answers with the lines that change. }
+    Formats the text of the editor, and answers with the white space that changes. With the setting formattingConfig, the
+    Jedi Code Formatter does it, and the answer has the lines that change. }
 
   TDocumentFormattingRequest = class(specialize TLSPRequest<TDocumentFormattingParams, TTextEdits>)
     function Process(var Params: TDocumentFormattingParams): TTextEdits; override;
@@ -42,13 +43,75 @@ type
     function Process(var Params: TDocumentRangeFormattingParams): TTextEdits; override;
   end;
 
+// The edits of the formatter with positions as the protocol counts them.
+procedure AddFormatEdits(Edits: TTextEdits; const Source: string; const Changes: TFormatEditArray);
+
 // The edits that make NewText of OldText. Lines that both have stay as they are.
 procedure AddLineEdits(Edits: TTextEdits; const OldText, NewText: string);
 
 implementation
 
 uses
-  Classes, SysUtils, Converter, LSP.Messages, CodeToolManager, CodeCache, LSP.Window, PasLS.Formatter, PasLS.Settings;
+  Classes, SysUtils, Converter, LSP.Messages, CodeToolManager, CodeCache, LSP.Window, PasLS.Formatter, PasLS.Settings, PasLS.Syntax;
+
+{ The formatter of pascal-frontend }
+
+procedure AddFormatEdits(Edits: TTextEdits; const Source: string; const Changes: TFormatEditArray);
+var
+  Positions: TSourcePositions;
+  Change: TFormatEdit;
+  Edit: TTextEdit;
+begin
+  Positions := TSourcePositions.Create(Source);
+  try
+    for Change in Changes do
+      begin
+      Edit := Edits.Add;
+      Positions.SetRange(Edit.range, Change.Position, Change.Position + Change.Length);
+      Edit.newText := Change.Text;
+      end;
+  finally
+    Positions.Free;
+  end;
+end;
+procedure AddChanges(Edits: TTextEdits; Transport: TMessageTransport; Code: TCodeBuffer; Params: TDocumentFormattingParams; FirstLine, LastLine: Integer);
+var
+  Options: TFormatOptions;
+  Context: TSyntaxContext;
+  Refused: Integer;
+  Message: TShowMessageNotification;
+begin
+  if Params.options.tabSize > 0 then
+    begin
+    Options := DefaultFormatOptions(Params.options.tabSize);
+    Options.TabWidth := Params.options.tabSize;
+    Options.UseTabs := not Params.options.insertSpaces;
+    end
+  else
+    Options := DefaultFormatOptions;
+  Refused := RefusedFormats;
+  Context := TSyntaxContext.Create(Code.Filename);
+  try
+    if FirstLine < 0 then
+      AddFormatEdits(Edits, Code.Source, FormatEdits(Code.Source, Options, Context.Defines, Code.Filename, Context.Includes))
+    else
+      AddFormatEdits(Edits, Code.Source, FormatEdits(Code.Source, Options, Context.Defines, Code.Filename, Context.Includes, FirstLine, LastLine));
+  finally
+    Context.Free;
+  end;
+  if RefusedFormats > Refused then
+    begin
+    Message := TShowMessageNotification.Create(TMessageType.Warning,
+      'The file was not formatted, because the new spaces would have changed the meaning of the code. Please report this file.');
+    try
+      Message.Send(Transport);
+    finally
+      Message.Free;
+    end;
+    end;
+end;
+
+{ The Jedi Code Formatter }
 
 type
   TLines = array of string;
@@ -269,6 +332,11 @@ begin
   Code := CodeToolBoss.FindFile(Params.textDocument.LocalPath);
   if (Code = nil) or (Trim(Code.Source) = '') then
     exit;
+  if (ServerSettings.formattingConfig = '') or not FileExists(ServerSettings.formattingConfig) then
+    begin
+    AddChanges(Result, Transport, Code, Params, FirstLine, LastLine);
+    exit;
+    end;
   Formatter := TFileFormatter.Create(Transport);
   try
     if FirstLine < 0 then

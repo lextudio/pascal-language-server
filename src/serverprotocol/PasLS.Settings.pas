@@ -146,6 +146,8 @@ type
     property checkInactiveRegions : Boolean read fBooleans[11] write fBooleans[11];
     // Force flat symbol mode (SymbolInformation[]) instead of hierarchical
     property flatSymbolMode: Boolean read fBooleans[12] write fBooleans[12];
+    // Answer with CodeTools, the code engine of Lazarus, instead of the built-in one
+    property useCodeTools: Boolean read fBooleans[13] write fBooleans[13];
     // Array of symbol types to exclude from document symbols
     property excludeSymbols: TStrings read fExcludeSymbols write SetExcludeSymbols;
   public
@@ -369,7 +371,7 @@ begin
     'symbolDatabase': Result := 'Path to SQLite3 database for symbols (requires USE_SQLITE)';
     {$ENDIF}
     'fpcOptions': Result := 'FPC compiler options (passed to Code Tools)';
-    'formattingConfig': Result := 'Optional settings file of the Jedi Code Formatter';
+    'formattingConfig': Result := 'Settings file of the Jedi Code Formatter, to format with it instead of the built-in formatter';
     'codeToolsConfig': Result := 'Optional codetools.config file to load settings from';
     'maximumCompletions': Result := 'Maximum number of completion items to be returned';
     'overloadPolicy': Result := 'Policy which determines how overloaded document symbols are displayed';
@@ -378,7 +380,7 @@ begin
     'includeWorkspaceFoldersAsUnitPaths': Result := 'Workspace folders will be added to unit paths (i.e. -Fu)';
     'includeWorkspaceFoldersAsIncludePaths': Result := 'Workspace folders will be added to include paths (i.e. -Fi)';
     'excludeWorkspaceFolders': Result := 'Workspace folder paths to exclude from workspace path collection';
-    'checkSyntax': Result := 'Syntax will be checked when file opens or saves';
+    'checkSyntax': Result := 'Syntax will be checked when a file is opened, changed or saved';
     'publishDiagnostics': Result := 'Syntax errors will be published as diagnostics';
     'workspaceSymbols': Result := 'Enable workspace symbols';
     'documentSymbols': Result := 'Enable document symbols';
@@ -389,6 +391,7 @@ begin
     'scanFilePatterns': Result := 'File patterns for workspace scanning (array of glob patterns, e.g. ["*.pas", "*.pp"])';
     'checkInactiveRegions': Result := 'Check inactive regions';
     'flatSymbolMode': Result := 'Force flat symbol mode (SymbolInformation[]) instead of hierarchical';
+    'useCodeTools': Result := 'Answer with CodeTools, the code engine of Lazarus, instead of the built-in one';
     'excludeSymbols': Result := 'Array of symbol types to exclude: sectionContainers, interfaceMethodDecls, implClassDefs, fields, properties, constants, enumMembers';
     else
       Result := '';

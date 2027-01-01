@@ -13,7 +13,7 @@ uses
   Classes, SysUtils, fpcunit, testregistry, fpjson, jsonparser,
   CodeToolManager, LazFileUtils,
   LSP.Messages, LSP.Streaming, LSP.Basic, LSP.General,
-  PasLS.General, PasLS.Settings;
+  PasLS.General, PasLS.Settings, PasLS.Engine, PasLS.Projects;
 
 type
 
@@ -176,6 +176,13 @@ begin
 
   Initialize('"fpcOptions": ["' + StringToJSONString('-Fu$(root)' + PathDelim + 'units') + '"],' +
     ' "documentSymbols": false, "workspaceSymbols": false');
+  AssertEquals('Unit in $(root)/units is found without CodeTools',
+    UnitsDir + PathDelim + 'rootmacrounit.pas',
+    PascalEngine.Host.FindUnit('RootMacroUnit', '', FRootDir + PathDelim + 'a.pas'));
+
+  // with CodeTools
+  Initialize('"fpcOptions": ["' + StringToJSONString('-Fu$(root)' + PathDelim + 'units') + '"],' +
+    ' "useCodeTools": true, "documentSymbols": false, "workspaceSymbols": false');
 
   UnitPath := CodeToolBoss.GetUnitPathForDirectory(FRootDir);
   AssertTrue('Unit path has no unexpanded $(root): ' + UnitPath, Pos('$(root)', UnitPath) = 0);
@@ -201,12 +208,18 @@ begin
     '<?xml version="1.0"?>' + LineEnding +
     '<CONFIG>' + LineEnding +
     '  <ProjectOptions/>' + LineEnding +
+    '  <CompilerOptions><Other><CustomOptions Value="-dROOT_MACRO"/></Other></CompilerOptions>' + LineEnding +
     '</CONFIG>' + LineEnding);
 
   Initialize('"program": "' + StringToJSONString('$(root)' + PathDelim + 'app' + PathDelim + 'rootmacro.lpr') + '",' +
     ' "documentSymbols": false, "workspaceSymbols": false');
 
   AssertEquals('program is expanded', AppDir + PathDelim + 'rootmacro.lpr', ServerSettings.&program);
+  AssertTrue('The project is read without CodeTools', Projects.OptionsFor(AppDir + PathDelim + 'a.pas').Defines.IndexOf('ROOT_MACRO') >= 0);
+
+  // with CodeTools
+  Initialize('"program": "' + StringToJSONString('$(root)' + PathDelim + 'app' + PathDelim + 'rootmacro.lpr') + '",' +
+    ' "useCodeTools": true, "documentSymbols": false, "workspaceSymbols": false');
   UnitPath := CodeToolBoss.GetUnitPathForDirectory(AppDir);
   AssertTrue('Project folder ' + AppDir + ' is in its unit path: ' + UnitPath, Pos(AppDir, UnitPath) > 0);
 end;

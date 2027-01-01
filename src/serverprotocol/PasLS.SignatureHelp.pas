@@ -51,7 +51,7 @@ uses
   { Code Tools}
   FindDeclarationTool, CodeTree, PascalParserTool,
   { Protocol }
-  PasLS.Diagnostics;
+  PasLS.Diagnostics, PasLS.Settings, PasLS.Assist;
 
 
 { TSignatureHelpRequest }
@@ -129,6 +129,8 @@ begin
   Result:=Nil;
   with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      exit(SignatureAt(textDocument.LocalPath, position));
     Code := CodeToolBoss.FindFile(URIToPath(textDocument.uri));
     X := position.character;
     Y := position.line;

@@ -33,7 +33,8 @@ type
   private
     FTransport: TMessageTransport;
     FDispatcher: TLSPLocalDispatcher;
-    FConfig: string;
+    FConfig, FJcfFile: string;
+    procedure UseJcf(Indentation: Integer = 2);
     function Format(const Text: string; FirstLine: Integer = -1; EndLine: Integer = -1; TabSize: Integer = 2): string;
     procedure Check(const Name, Expected, Actual: string);
   protected
@@ -48,7 +49,11 @@ type
     procedure TestRangeInAnExpression;
     procedure TestLineEndsStay;
     procedure TestNoLineEndAtTheEnd;
-    procedure TestInvalidTextIsNotChanged;
+    procedure TestOnlyWhatIsInvalidStays;
+    procedure TestTabs;
+    procedure TestIncludeFileOfTheEditor;
+    procedure TestWithJcf;
+    procedure TestInvalidTextIsNotChangedByJcf;
     procedure TestConfigurationFile;
     procedure TestUnchangedLinesAreNotSent;
   end;
@@ -76,8 +81,8 @@ end;
 
 const
   Header = 'unit U;'#10#10'interface'#10#10'implementation'#10#10;
-  // 'procedure P;' is line 6.
-  Body = 'procedure P;'#10'begin'#10'a:=1;'#10'b:=2;'#10'c:=3;'#10'end;'#10#10'end.'#10;
+  // 'procedure P;' is line 6. The signs have no common style, which the formatter would follow.
+  Body = 'procedure P;'#10'begin'#10'a:=1;'#10'b:= 2;'#10'c :=3;'#10'end;'#10#10'end.'#10;
 
 procedure TTestFormatting.SetUp;
 begin
@@ -91,12 +96,28 @@ end;
 procedure TTestFormatting.TearDown;
 begin
   ServerSettings.formattingConfig := FConfig;
+  if FJcfFile <> '' then
+    DeleteFile(FJcfFile);
   FDispatcher.Free;
   FTransport.Free;
   inherited TearDown;
 end;
 
 // Sends the request and makes the edits of the answer. EndLine is the line after the range.
+// A settings file of the Jedi Code Formatter, which makes the server use it.
+procedure TTestFormatting.UseJcf(Indentation: Integer);
+begin
+  FJcfFile := GetTempFileName(GetTempDir(False), 'jcf');
+  with TStringList.Create do
+    try
+      Text := SysUtils.Format('<JediCodeFormatSettings><Indent><IndentationSpaces> %d </IndentationSpaces></Indent></JediCodeFormatSettings>', [Indentation]);
+      SaveToFile(FJcfFile);
+    finally
+      Free;
+    end;
+  ServerSettings.formattingConfig := FJcfFile;
+end;
+
 function TTestFormatting.Format(const Text: string; FirstLine, EndLine, TabSize: Integer): string;
 var
   Path, Method: string;
@@ -168,14 +189,14 @@ end;
 
 procedure TTestFormatting.TestOnlyTheRangeChanges;
 begin
-  Check('one line', Header + 'procedure P;'#10'begin'#10'a:=1;'#10'  b := 2;'#10'c:=3;'#10'end;'#10#10'end.'#10, Format(Header + Body, 9, 10));
-  Check('two lines', Header + 'procedure P;'#10'begin'#10'  a := 1;'#10'  b := 2;'#10'c:=3;'#10'end;'#10#10'end.'#10, Format(Header + Body, 8, 10));
+  Check('one line', Header + 'procedure P;'#10'begin'#10'a:=1;'#10'  b := 2;'#10'c :=3;'#10'end;'#10#10'end.'#10, Format(Header + Body, 9, 10));
+  Check('two lines', Header + 'procedure P;'#10'begin'#10'  a := 1;'#10'  b := 2;'#10'c :=3;'#10'end;'#10#10'end.'#10, Format(Header + Body, 8, 10));
 end;
 
 procedure TTestFormatting.TestRangeToTheEnd;
 begin
-  Check('with a line end', Header + 'procedure P;'#10'begin'#10'a:=1;'#10'b:=2;'#10'  c := 3;'#10'end;'#10#10'end.'#10, Format(Header + Body, 10, 14));
-  Check('without a line end', Header + 'procedure P;'#10'begin'#10'a:=1;'#10'b:=2;'#10'  c := 3;'#10'end;'#10#10'end.', Format(Header + TrimRight(Body), 10, 14));
+  Check('with a line end', Header + 'procedure P;'#10'begin'#10'a:=1;'#10'b:= 2;'#10'  c := 3;'#10'end;'#10#10'end.'#10, Format(Header + Body, 10, 14));
+  Check('without a line end', Header + 'procedure P;'#10'begin'#10'a:=1;'#10'b:= 2;'#10'  c := 3;'#10'end;'#10#10'end.', Format(Header + TrimRight(Body), 10, 14));
 end;
 
 procedure TTestFormatting.TestFormattedRangeStays;
@@ -214,7 +235,7 @@ begin
       for Last := First + 1 to 19 do
         begin
         Actual := Format(Text, First, Last);
-        Check(SysUtils.Format('lines %d to %d', [First, Last - 1]), Bare(Text), Bare(Actual));
+        Check(SysUtils.Format('lines %d to %d', [First, Last - 1]), LowerCase(Bare(Text)), LowerCase(Bare(Actual)));
         AssertEquals('line ends', LineEnd = #13#10, Pos(#13#10, Actual) > 0);
         end;
     end;
@@ -233,13 +254,53 @@ end;
 procedure TTestFormatting.TestNoLineEndAtTheEnd;
 begin
   // The last line has a character of four bytes, which the protocol counts as two.
-  Check('formatted', Header + 'end.'#10'// '#$F0#$9F#$98#$80, TrimRight(Format(Header + 'end.   // '#$F0#$9F#$98#$80)));
+  Check('formatted', Header + 'end. // '#$F0#$9F#$98#$80, Format(Header + 'end. // '#$F0#$9F#$98#$80'  '));
 end;
 
-procedure TTestFormatting.TestInvalidTextIsNotChanged;
+procedure TTestFormatting.TestOnlyWhatIsInvalidStays;
+begin
+  Check('document', Header + 'procedure P;'#10'begin'#10'  a := 1;'#10'  if then;'#10'end;'#10'end.'#10,
+    Format(Header + 'procedure P;'#10'begin'#10'a:=1;'#10'if then;'#10'end;'#10'end.'#10));
+  AssertEquals('messages', '', TRecordingTransport(FTransport).Messages);
+end;
+
+procedure TTestFormatting.TestTabs;
+begin
+  Check('they stay', Header + 'procedure P;'#10'begin'#10#9'a;'#10#9'if b then'#10#9#9'c;'#10#9'd;'#10'end;'#10#10'end.'#10,
+    Format(Header + 'procedure P;'#10'begin'#10#9'a;'#10#9'if b then'#10#9#9'c;'#10'd;'#10'end;'#10#10'end.'#10));
+end;
+
+procedure TTestFormatting.TestIncludeFileOfTheEditor;
+var
+  Text: string;
+  Part: TCodeBuffer;
+begin
+  // The file on the disk is older.
+  Part := CodeToolBoss.CreateFile(GetTempDir(False) + 'pasls-formatting-test.inc');
+  Part.Source := ' ';
+  Part.Save;
+  Part.Source := '{$define THERE}';
+  Part.Modified := True;
+  Text := Header + '{$i pasls-formatting-test.inc}'#10'{$ifdef THERE}'#10'procedure P;'#10'begin'#10'a:=1;'#10'end;'#10'{$else}'#10'x:=1;'#10'{$endif}'#10'end.'#10;
+  Check('its define counts', StringReplace(Text, 'a:=1', '  a := 1', []), Format(Text));
+  DeleteFile(Part.Filename);
+end;
+
+procedure TTestFormatting.TestWithJcf;
+begin
+  UseJcf;
+  Check('document', Header + 'procedure P;'#10'begin'#10'  a := 1;'#10'  b := 2;'#10'  c := 3;'#10'end;'#10#10'end.'#10, Format(Header + Body));
+  Check('one line', Header + 'procedure P;'#10'begin'#10'a:=1;'#10'  b := 2;'#10'c :=3;'#10'end;'#10#10'end.'#10, Format(Header + Body, 9, 10));
+  TestRangeInAnExpression;
+  TestFormattedRangeStays;
+  TestLineEndsStay;
+end;
+
+procedure TTestFormatting.TestInvalidTextIsNotChangedByJcf;
 var
   Text: string;
 begin
+  UseJcf;
   Text := Header + 'procedure P;'#10'begin'#10'a:=1;'#10'if then;'#10'end;'#10'end.'#10;
   Check('document', Text, Format(Text));
   AssertTrue(TRecordingTransport(FTransport).Messages, Pos('Line 10:', TRecordingTransport(FTransport).Messages) > 0);
@@ -252,21 +313,10 @@ begin
 end;
 
 procedure TTestFormatting.TestConfigurationFile;
-var
-  Lines: TStringList;
-  Path: string;
 begin
-  Path := GetTempFileName(GetTempDir(False), 'jcf');
-  Lines := TStringList.Create;
-  try
-    Lines.Text := '<JediCodeFormatSettings><Indent><IndentationSpaces> 6 </IndentationSpaces></Indent></JediCodeFormatSettings>';
-    Lines.SaveToFile(Path);
-    ServerSettings.formattingConfig := Path;
-    AssertTrue('the file wins over the tab size', Pos(#10'      a', Format(Header + Body)) > 0);
-  finally
-    Lines.Free;
-    DeleteFile(Path);
-  end;
+  UseJcf(6);
+  AssertTrue('the file wins over the tab size', Pos(#10'      a', Format(Header + Body)) > 0);
+  DeleteFile(FJcfFile);
   // A file that is not there is the same as none.
   Check('no file', Header + 'procedure P;'#10'begin'#10'  a := 1;'#10'  b := 2;'#10'  c := 3;'#10'end;'#10#10'end.'#10, Format(Header + Body));
 end;

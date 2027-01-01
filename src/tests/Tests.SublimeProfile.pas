@@ -180,6 +180,8 @@ begin
   if SymbolManager = nil then
     SymbolManager := TSymbolManager.Create;
 
+  // These are the symbols of CodeTools; Tests.Syntax has those of pascal-frontend
+  ServerSettings.useCodeTools := True;
   // Reset capabilities to known state before each test
   SetClientCapabilities(True);
   // Each test sets its own profile via SetupSublimeProfile
@@ -187,6 +189,7 @@ end;
 
 procedure TTestSublimeProfile.TearDown;
 begin
+  ServerSettings.useCodeTools := False;
   CleanupTestFile;
   FTestCode := nil;
   // Reset profile and capabilities for next test suite

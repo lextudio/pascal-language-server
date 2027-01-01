@@ -113,12 +113,26 @@ type
     property inactiveRegions: boolean read fInactiveRegions write fInactiveRegions;
   end;
 
+  { TFoldingRangeClientCapabilities }
+
+  TFoldingRangeClientCapabilities = class(TLSPStreamable)
+  private
+    fLineFoldingOnly: boolean;
+  Public
+    Procedure Assign(Source : TPersistent); override;
+  published
+    // The client only folds whole lines, and ignores the characters of a range.
+    property lineFoldingOnly: boolean read fLineFoldingOnly write fLineFoldingOnly;
+  end;
+
   { TTextDocumentClientCapabilities }
 
   TTextDocumentClientCapabilities = class(TLSPStreamable)
   private
     fDocumentSymbol: TDocumentSymbolClientCapabilities;
+    fFoldingRange: TFoldingRangeClientCapabilities;
     fInactiveRegionsCapabilities: TInactiveRegionsClientCapabilities;
+    procedure SetFoldingRange(AValue: TFoldingRangeClientCapabilities);
     procedure SetInactiveRegionsCapabilities(AValue: TInactiveRegionsClientCapabilities);
     procedure SetDocumentSymbol(AValue: TDocumentSymbolClientCapabilities);
   Public
@@ -127,6 +141,7 @@ type
     Procedure Assign(Source : TPersistent); override;
   published
     property documentSymbol: TDocumentSymbolClientCapabilities read fDocumentSymbol write SetDocumentSymbol;
+    property foldingRange: TFoldingRangeClientCapabilities read fFoldingRange write SetFoldingRange;
     property inactiveRegionsCapabilities: TInactiveRegionsClientCapabilities read fInactiveRegionsCapabilities write SetInactiveRegionsCapabilities;
   end;
 
@@ -162,6 +177,7 @@ type
     fImplementationProvider: boolean;
     fCodeActionProvider: boolean;
     fDocumentHighlightProvider: boolean;
+    fFoldingRangeProvider: boolean;
     fDocumentFormattingProvider: boolean;
     fDocumentRangeFormattingProvider: boolean;
     fDocumentSymbolProvider: boolean;
@@ -194,6 +210,7 @@ type
     property implementationProvider: boolean read fImplementationProvider write fImplementationProvider;
     property codeActionProvider: boolean read fCodeActionProvider write fCodeActionProvider;
     property documentHighlightProvider: boolean read fDocumentHighlightProvider write fDocumentHighlightProvider;
+    property foldingRangeProvider: boolean read fFoldingRangeProvider write fFoldingRangeProvider;
     property documentFormattingProvider: boolean read fDocumentFormattingProvider write fDocumentFormattingProvider;
     property documentRangeFormattingProvider: boolean read fDocumentRangeFormattingProvider write fDocumentRangeFormattingProvider;
     property documentSymbolProvider: boolean read fDocumentSymbolProvider write fDocumentSymbolProvider;
@@ -232,7 +249,26 @@ begin
     inherited Assign(Source);
 end;
 
+{ TFoldingRangeClientCapabilities }
+
+procedure TFoldingRangeClientCapabilities.Assign(Source : TPersistent);
+var
+  Src : TFoldingRangeClientCapabilities absolute Source;
+begin
+  if Source is TFoldingRangeClientCapabilities then
+    LineFoldingOnly := Src.LineFoldingOnly
+  else
+    inherited Assign(Source);
+end;
+
 { TTextDocumentClientCapabilities }
+
+procedure TTextDocumentClientCapabilities.SetFoldingRange(
+  AValue: TFoldingRangeClientCapabilities);
+begin
+  if fFoldingRange=AValue then Exit;
+  fFoldingRange.Assign(AValue);
+end;
 
 procedure TTextDocumentClientCapabilities.SetInactiveRegionsCapabilities(
   AValue: TInactiveRegionsClientCapabilities);
@@ -252,12 +288,14 @@ constructor TTextDocumentClientCapabilities.Create;
 begin
   Inherited;
   fDocumentSymbol := TDocumentSymbolClientCapabilities.Create;
+  fFoldingRange := TFoldingRangeClientCapabilities.Create;
   fInactiveRegionsCapabilities := TInactiveRegionsClientCapabilities.Create;
 end;
 
 destructor TTextDocumentClientCapabilities.Destroy;
 begin
   FreeAndNil(fInactiveRegionsCapabilities);
+  FreeAndNil(fFoldingRange);
   FreeAndNil(fDocumentSymbol);
   inherited Destroy;
 end;
@@ -269,6 +307,7 @@ begin
   if Source is TTextDocumentClientCapabilities then
     begin
     DocumentSymbol := Src.DocumentSymbol;
+    FoldingRange := Src.FoldingRange;
     InactiveRegionsCapabilities := Src.InactiveRegionsCapabilities;
     end
   else
@@ -486,6 +525,7 @@ begin
     ImplementationProvider:=Src.ImplementationProvider;
     CodeActionProvider:=Src.CodeActionProvider;
     DocumentHighlightProvider:=Src.DocumentHighlightProvider;
+    FoldingRangeProvider:=Src.FoldingRangeProvider;
     DocumentFormattingProvider:=Src.DocumentFormattingProvider;
     DocumentRangeFormattingProvider:=Src.DocumentRangeFormattingProvider;
     DocumentSymbolProvider:=Src.DocumentSymbolProvider;
@@ -512,6 +552,7 @@ begin
     'implementationProvider': Result := 'Go to implementation support';
     'codeActionProvider': Result := 'Code action support';
     'documentHighlightProvider': Result := 'Document highlight support';
+    'foldingRangeProvider': Result := 'Folding support';
     'documentFormattingProvider': Result := 'Document formatting support';
     'documentRangeFormattingProvider': Result := 'Formatting support for a part of a document';
     'documentSymbolProvider': Result := 'Document symbols support';

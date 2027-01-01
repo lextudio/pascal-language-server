@@ -41,7 +41,7 @@ implementation
 
 uses
   SysUtils, Contnrs,
-  PasLS.CodeUtils, PasLS.Diagnostics, PasLS.Settings;
+  PasLS.CodeUtils, PasLS.Diagnostics, PasLS.Settings, PasLS.Assist;
 
 { TCompletion }
 
@@ -134,6 +134,12 @@ var
   Kind: TCompletionItemKind;
 begin with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      begin
+        Result := TCompletionList.Create;
+        CompleteAt(textDocument.LocalPath, position, Result);
+        exit;
+      end;
     Code := CodeToolBoss.FindFile(textDocument.LocalPath);
     if Code=nil then
        Code:=CodeToolBoss.LoadFile(textDocument.LocalPath,true,false);

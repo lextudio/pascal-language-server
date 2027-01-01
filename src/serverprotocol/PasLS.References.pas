@@ -53,7 +53,7 @@ procedure FindReferences(const Filename, MainFilename: string; X, Y: Integer;
 implementation
 
 uses
-  PasLS.Settings, PasLS.Diagnostics, PasLS.CodeUtils;
+  PasLS.Settings, PasLS.Diagnostics, PasLS.CodeUtils, PasLS.Navigation;
 
 procedure FindReferences(const Filename, MainFilename: string; X, Y: Integer;
   Items: TLocationItems; Transport: TMessageTransport; IncludePrograms: Boolean);
@@ -179,6 +179,11 @@ begin with Params do
     Y := position.line;
 
     Result := TLocationItems.Create;
+    if not ServerSettings.useCodeTools then
+      begin
+        FindReferencesAt(Path, position, context.includeDeclaration, Result);
+        exit;
+      end;
     // if the main program file was provided via initializationOptions -> program
     // then use this unit as the root for searching, otherwise default to the
     // current text document

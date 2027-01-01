@@ -43,7 +43,7 @@ Type
 
 implementation
 
-uses PasLS.RemoveEmptyMethods;
+uses PasLS.Settings, PasLS.Changes, PasLS.RemoveEmptyMethods;
 
 { TRemoveEmptymethodsCommand }
 
@@ -74,7 +74,10 @@ begin
   documentURI := aArguments.Strings[0];
   position := specialize TLSPStreaming<TPosition>.ToObject(aArguments.Objects[1].AsJSON);
   try
-    RemoveEmptymethods(documentUri,Position);
+    if not ServerSettings.useCodeTools then
+      RemoveEmptyMethodsAt(Transport, documentUri, position)
+    else
+      RemoveEmptymethods(documentUri,Position);
   finally
     Position.Free;
   end;

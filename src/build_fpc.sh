@@ -408,7 +408,7 @@ LAZARUSDIR_W=$(to_windows_path "$LAZARUSDIR")
 LAZ="$LAZARUSDIR_W/components"
 
 # Source directories to include (use Windows paths for FPC)
-SRC_UNITS="-Fu$SCRIPT_DIR_W/protocol -Fu$SCRIPT_DIR_W/serverprotocol -Fu$SCRIPT_DIR_W/standard"
+SRC_UNITS="-Fu$SCRIPT_DIR_W/protocol -Fu$SCRIPT_DIR_W/serverprotocol -Fu$SCRIPT_DIR_W/pascal-frontend/src -Fu$SCRIPT_DIR_W/standard"
 
 # Lazarus component units (CodeTools, lazutils, jcf2)
 LAZ_JCF2="-Fu${LAZ}/jcf2/* -Fu${LAZ}/jcf2 -Fu${LAZ}/jcf2/Settings/* -Fu${LAZ}/jcf2/Parse/* -Fu${LAZ}/jcf2/Process/*"
@@ -660,6 +660,7 @@ build_tests() {
     # Include paths for tests
     opts="$opts -Fu$SCRIPT_DIR_W/protocol"
     opts="$opts -Fu$SCRIPT_DIR_W/serverprotocol"
+    opts="$opts -Fu$SCRIPT_DIR_W/pascal-frontend/src"
     opts="$opts -Fu$SCRIPT_DIR_W/tests"
     opts="$opts $LAZ_COMPONENT_UNITS"
 

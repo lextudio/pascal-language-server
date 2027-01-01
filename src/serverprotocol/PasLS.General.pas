@@ -31,7 +31,7 @@ uses
   { Protocol }
   LSP.Base, LSP.Basic, LSP.BaseTypes, LSP.Capabilities, LSP.DocumentSymbol, LSP.General,
   { Utils }
-  PasLS.Settings, PasLS.Symbols, PasLS.Commands, PasLS.LazConfig;
+  PasLS.Settings, PasLS.Symbols, PasLS.Commands, PasLS.LazConfig, PasLS.FoldingRange;
 
 type
   
@@ -95,7 +95,7 @@ type
 implementation
 uses
   SysUtils, RegExpr, IdentCompletionTool, DefineTemplates,
-  PasLS.CodeUtils, PasLS.CheckInactiveRegions;
+  PasLS.CodeUtils, PasLS.CheckInactiveRegions, PasLS.Engine, PasLS.Projects;
 
 const
   kStatusPrefix = '✓ ';
@@ -330,6 +330,7 @@ begin
   DoLog(kSettingPrefix+'documentSymbols: ', ServerSettings.documentSymbols);
   DoLog(kSettingPrefix+'minimalisticCompletions: ', ServerSettings.minimalisticCompletions);
   DoLog(kSettingPrefix+'showSyntaxErrors: ', ServerSettings.showSyntaxErrors);
+  DoLog(kSettingPrefix+'useCodeTools: ', ServerSettings.useCodeTools);
   DoLog(kSettingPrefix+'flatSymbolMode: ', ServerSettings.flatSymbolMode);
 
   // Show excludeSymbols
@@ -397,6 +398,7 @@ var
   RootPath, IncludePathTemplate, UnitPathTemplate: TDefineTemplate;
   Opt: TServerSettings;
   FPCOptions: TStringArray;
+  Setup: TProjectSetup;
 begin
   if Params.initializationOptions is TServerSettings then
     Opt := TServerSettings(Params.initializationOptions)
@@ -434,6 +436,11 @@ begin
       SetClientCapabilities(Params.capabilities.textDocument.documentSymbol.hierarchicalDocumentSymbolSupport)
     else
       SetClientCapabilities(false);
+
+    ClientFoldsOnlyLines := Assigned(Params.capabilities) and
+      Assigned(Params.capabilities.textDocument) and
+      Assigned(Params.capabilities.textDocument.foldingRange) and
+      Params.capabilities.textDocument.foldingRange.lineFoldingOnly;
 
     ClientShowsInactiveRegions := Assigned(Params.capabilities) and
       Assigned(Params.capabilities.textDocument) and
@@ -475,13 +482,17 @@ begin
       FPCTARGETCPU = FPC target cpu like i386, x86_64, arm }
     CodeToolsOptions.InitWithEnvironmentVariables;
 
-    GuessCodeToolConfig(Transport, CodeToolsOptions);
+    Proj := '';
     if Assigned(Opt) then
       Proj := ServerSettings.&program;
-    if (Proj <> '') and FileExists(Proj) then
-      ConfigureSingleProject(Transport, Proj)
-    else if (Proj = '') and (CodeToolsOptions.ProjectDir <> '') then
-      ConfigureProjectsInFolder(Transport, CodeToolsOptions.ProjectDir);
+    if ServerSettings.useCodeTools then
+      begin
+      GuessCodeToolConfig(Transport, CodeToolsOptions);
+      if (Proj <> '') and FileExists(Proj) then
+        ConfigureSingleProject(Transport, Proj)
+      else if (Proj = '') and (CodeToolsOptions.ProjectDir <> '') then
+        ConfigureProjectsInFolder(Transport, CodeToolsOptions.ProjectDir);
+      end;
 
     // load the symbol manager if it's enabled
     if ServerSettings.documentSymbols or ServerSettings.workspaceSymbols then
@@ -529,6 +540,18 @@ begin
 
     CodeToolsOptions.FPCOptions := JoinString(FPCOptions, ' ');
 
+    // For the built-in engine, which reads the projects itself.
+    Setup.Compiler := CodeToolsOptions.FPCPath;
+    Setup.CompilerSources := CodeToolsOptions.FPCSrcDir;
+    Setup.Lazarus := CodeToolsOptions.LazarusSrcDir;
+    Setup.Os := CodeToolsOptions.TargetOS;
+    Setup.Cpu := CodeToolsOptions.TargetProcessor;
+    Setup.Folder := CodeToolsOptions.ProjectDir;
+    Setup.MainFile := Proj;
+    Setup.Options := FPCOptions;
+    SetUpProjects(Setup);
+    ResetPascalEngine;
+
     // Scan workspace for symbols
     if Result.Capabilities.workspaceSymbolProvider then
       begin
@@ -544,14 +567,17 @@ begin
 
     ShowConfigStatus(Params, CodeToolsOptions);
 
+    Result.Capabilities.ApplySettings(ServerSettings);
+    // Without it, CodeTools only keeps the texts of the files that are open.
+    if not ServerSettings.useCodeTools then
+      exit;
+
     with CodeToolBoss do
       begin
         Init(CodeToolsOptions);
         IdentifierList.SortForHistory := True;
         IdentifierList.SortMethodForCompletion := icsScopedAlphabetic;
       end;
-
-    Result.Capabilities.ApplySettings(ServerSettings);
 
     // Set search path for codetools.
     RootPath := TDefineTemplate.Create('RootPath', 'RootPath', '', CodetoolsOptions.ProjectDir, da_Directory);
@@ -619,6 +645,7 @@ begin
   referencesProvider := true;
   callHierarchyProvider := true;
   documentHighlightProvider := true;
+  foldingRangeProvider := true;
   documentFormattingProvider := true;
   documentRangeFormattingProvider := true;
 

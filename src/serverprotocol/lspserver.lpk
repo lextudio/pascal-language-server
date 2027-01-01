@@ -6,6 +6,7 @@
     <CompilerOptions>
       <Version Value="11"/>
       <SearchPaths>
+        <OtherUnitFiles Value="../pascal-frontend/src"/>
         <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
@@ -123,8 +124,8 @@
         <UnitName Value="PasLS.LazConfig"/>
       </Item>
       <Item>
-        <Filename Value="PasLS.Parser.pas"/>
-        <UnitName Value="PasLS.Parser"/>
+        <Filename Value="PasLS.Syntax.pas"/>
+        <UnitName Value="PasLS.Syntax"/>
       </Item>
       <Item>
         <Filename Value="PasLS.Symbols.pas"/>
@@ -145,6 +146,30 @@
       <Item>
         <Filename Value="PasLS.CallHierarchy.pas"/>
         <UnitName Value="PasLS.CallHierarchy"/>
+      </Item>
+      <Item>
+        <Filename Value="PasLS.FoldingRange.pas"/>
+        <UnitName Value="PasLS.FoldingRange"/>
+      </Item>
+      <Item>
+        <Filename Value="PasLS.Engine.pas"/>
+        <UnitName Value="PasLS.Engine"/>
+      </Item>
+      <Item>
+        <Filename Value="PasLS.Projects.pas"/>
+        <UnitName Value="PasLS.Projects"/>
+      </Item>
+      <Item>
+        <Filename Value="PasLS.Navigation.pas"/>
+        <UnitName Value="PasLS.Navigation"/>
+      </Item>
+      <Item>
+        <Filename Value="PasLS.Assist.pas"/>
+        <UnitName Value="PasLS.Assist"/>
+      </Item>
+      <Item>
+        <Filename Value="PasLS.Changes.pas"/>
+        <UnitName Value="PasLS.Changes"/>
       </Item>
       <Item>
         <Filename Value="PasLS.Formatting.pas"/>

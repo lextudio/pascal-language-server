@@ -128,6 +128,10 @@
         <UnitName Value="LSP.CallHierarchy"/>
       </Item>
       <Item>
+        <Filename Value="LSP.FoldingRange.pas"/>
+        <UnitName Value="LSP.FoldingRange"/>
+      </Item>
+      <Item>
         <Filename Value="LSP.Formatting.pas"/>
         <UnitName Value="LSP.Formatting"/>
       </Item>

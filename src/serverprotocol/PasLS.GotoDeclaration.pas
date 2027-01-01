@@ -40,7 +40,7 @@ type
 implementation
 
 uses
-  PasLS.Diagnostics, PasLS.CodeUtils;
+  PasLS.Diagnostics, PasLS.CodeUtils, PasLS.Settings, PasLS.Navigation;
   
 function TGotoDeclaraction.Process(var Params: TTextDocumentPositionParams): TLocation;
 var
@@ -51,6 +51,8 @@ var
 
 begin with Params do
   begin
+    if not ServerSettings.useCodeTools then
+      exit(DeclarationAt(textDocument.LocalPath, position));
     Code := CodeToolBoss.FindFile(textDocument.LocalPath);
     X := position.character;
     Y := position.line;

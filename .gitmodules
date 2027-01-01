@@ -1,0 +1,3 @@
+[submodule "src/pascal-frontend"]
+	path = src/pascal-frontend
+	url = https://github.com/lextudio/pascal-frontend.git

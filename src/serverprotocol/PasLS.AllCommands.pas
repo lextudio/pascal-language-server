@@ -44,6 +44,7 @@ uses
   PasLS.Synchronization,
   PasLS.CodeAction,
   PasLS.DocumentHighlight,
+  PasLS.FoldingRange,
   PasLS.Formatting,
   PasLS.DocumentSymbol,
   PasLS.InlayHint,
@@ -84,6 +85,7 @@ begin
   LSPHandlerManager.RegisterHandler('textDocument/didSave', TDidSaveTextDocument);
   LSPHandlerManager.RegisterHandler('textDocument/codeAction', TCodeActionRequest);
   LSPHandlerManager.RegisterHandler('textDocument/documentHighlight', TDocumentHighlightRequest);
+  LSPHandlerManager.RegisterHandler('textDocument/foldingRange', TFoldingRangeRequest);
   LSPHandlerManager.RegisterHandler('textDocument/formatting', TDocumentFormattingRequest);
   LSPHandlerManager.RegisterHandler('textDocument/rangeFormatting', TDocumentRangeFormattingRequest);
   LSPHandlerManager.RegisterHandler('textDocument/hover', THoverRequest);

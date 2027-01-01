@@ -43,7 +43,7 @@ Type
 
 implementation
 
-uses PasLS.RemoveUnusedUnits;
+uses PasLS.Settings, PasLS.Changes, PasLS.RemoveUnusedUnits;
 { TRemoveUnusedUnitsCommand }
 
 procedure TRemoveUnusedUnitsCommand.RemoveUnusedUnits(
@@ -73,7 +73,10 @@ begin
   documentURI := aArguments.Strings[0];
   position := specialize TLSPStreaming<TPosition>.ToObject(aArguments.Objects[1].AsJSON);
   try
-    RemoveUnusedUnits(documentUri,Position);
+    if not ServerSettings.useCodeTools then
+      RemoveUnusedUnitsOf(Transport, documentUri)
+    else
+      RemoveUnusedUnits(documentUri,Position);
   finally
     Position.Free;
   end;

@@ -40,10 +40,9 @@ Type
     procedure AddUserDiagnostic(Diagnostics: TPublishDiagnostics; aTransport: TMessageTransport; UserMessage: String);
     procedure ClearDiagnostics(aTransport: TMessageTransport; Code: TCodeBuffer);
     procedure ShowErrorMessage(aTransport: TMessageTransport;  const MessageString: String);
-    function StrictSyntaxCheck(aDiagnostics : TPublishDiagnostics; aTransport: TMessageTransport; Code: TCodeBuffer): Boolean;
-    function CodeToolsCheckSyntax(aDiagnostics: TPublishDiagnostics; aTransport: TMessageTransport; Code: TCodeBuffer): boolean;
   Public
-    procedure CheckSyntax(aTransport : TMessageTransport; Code: TCodeBuffer);
+    // Publishes all syntax errors of the file. IsEditing: only that, without messages for the user.
+    procedure CheckSyntax(aTransport : TMessageTransport; Code: TCodeBuffer; IsEditing: Boolean = False);
     procedure SendDiagnosticMessage(aTransport : TMessageTransport; UserMessage: String = '');
   end;
 
@@ -53,8 +52,7 @@ procedure PublishCodeToolsError(aTransport : TMessageTransport; const aMessage :
 implementation
 
 uses
-  pastree,  pparser, PasLS.Parser,
-  SysUtils, PasLS.Settings;
+  SysUtils, LazFileUtils, PasSyntax.Lexer, PasSyntax.Parser, PasLS.Settings, PasLS.Syntax;
 
 var
   _DiagnosticsHandler :  TDiagnosticsHandler;
@@ -159,7 +157,8 @@ begin
       AddUserDiagnostic(Notification,aTransport,UserMessage)
     else if (CodeToolBoss.ErrorCode<>Nil) then
       AddCodeToolError(Notification,aTransport);
-    if not ServerSettings.publishDiagnostics then
+    // The errors that CheckSyntax published would be lost.
+    if not ServerSettings.publishDiagnostics or ServerSettings.checkSyntax then
       exit;
     if Notification.HaveDiagnostics then
       Notification.Send(aTransport);
@@ -168,141 +167,119 @@ begin
   end;
 end;
 
-Type
+{ Where the directive of an include file stands in the main file. Errors in the include file are shown there. }
 
-  { TErrorReporter }
-
-  TErrorReporter = class
-  private
-    FErrorCount: Integer;
-    FHandler : TDiagnosticsHandler;
-    FParser : TSourceParser;
-    FDiagnostics : TPublishDiagnostics;
-    FTransport : TMessageTransport;
-  Protected
-    procedure ReportError(Sender: TObject; const aError, aFileName: string; aCode, aLine, aCol: Integer);
-  Public
-    Constructor Create(aHandler : TDiagnosticsHandler; aParser : TSourceParser;aDiagnostics : TPublishDiagnostics; aTransport : TMessageTransport);
-    Property ErrorCount : Integer Read FErrorCount;
-  end;
-
-{ TErrorReporter }
-
-constructor TErrorReporter.Create(aHandler: TDiagnosticsHandler;
-  aParser: TSourceParser; aDiagnostics: TPublishDiagnostics;
-  aTransport: TMessageTransport);
-begin
-  FHandler:=aHandler;
-  FParser:=aParser;
-  FDiagnostics:=aDiagnostics;
-  FTransport:=aTransport;
-  FParser.OnError:=@ReportError;
-end;
-
-procedure TErrorReporter.ReportError(Sender: TObject; const aError,
-  aFileName: string; aCode, aLine, aCol: Integer);
-
+function FindDirective(const Tree: TSyntaxResult; const Source: string; FileIndex: Integer): TTrivia;
 var
-  S : String;
-
+  Item: TTrivia;
+  Name: string;
 begin
-  Inc(FErrorCount);
-  S:=Format('%s(%d,%d) : %s',[aFileName,aLine,aCol,aError]);
-  FTransport.SendDiagnostic(S);
-  if ServerSettings.showSyntaxErrors then
-    FHandler.ShowErrorMessage(FTransport,S);
-  if ServerSettings.publishDiagnostics then
-    FDiagnostics.Add(aFileName,
-                     aError,
-                     aLine-1,
-                     aCol-1,
-                     aCode,
-                     TDiagnosticSeverity.Error);
+  Result := Default(TTrivia);
+  Name := LowerCase(ExtractFileNameOnly(Tree.Files[FileIndex]));
+  for Item in Tree.Trivia do
+    if (Item.Kind = TTriviaKind.Directive) and (Pos(Name, LowerCase(Copy(Source, Item.Start + 1, Item.Stop - Item.Start))) > 0) then
+      exit(Item);
 end;
 
-function TDiagnosticsHandler.StrictSyntaxCheck(aDiagnostics : TPublishDiagnostics; aTransport : TMessageTransport; Code: TCodeBuffer) : Boolean;
-
-Var
-  Module : TPasModule;
-  SourceParser : TSourceParser;
-  Args : TStringDynArray;
-  I : Integer;
-  Reporter : TErrorReporter;
-
-begin
-  Args:=[];
-  Result:=False;
-  Module:=nil;
-  SourceParser:=Nil;
-  Reporter:=Nil;
-  try
-    try
-      SourceParser:=TSourceParser.Create;
-      SourceParser.Code:=Code;
-      SourceParser.OSTarget:=EnvironmentSettings.fpcTarget;
-      SourceParser.CPUTarget:=EnvironmentSettings.fpcTargetCPU;
-      SourceParser.Options:=[];
-      SetLength(Args,ServerSettings.fpcOptions.Count+1);
-      for I:=0 to ServerSettings.fpcOptions.Count-1 do
-        Args[i]:=ServerSettings.fpcOptions[i];
-      Args[Length(Args)-1]:=Code.Filename;
-      SourceParser.CommandLine:=Args;
-      Reporter:=TErrorReporter.Create(Self,SourceParser,aDiagnostics,aTransport);
-      Module:=SourceParser.ParseSource;
-      Result:=Reporter.ErrorCount=0;
-    except
-      on e : exception do
-        Reporter.ReportError(Self,E.Message,Code.FileName,-1,0,0);
-    end;
-  finally
-    Reporter.Free;
-    SourceParser.Free;
-    Module.Free;
-  end;
-end;
-
-procedure TDiagnosticsHandler.CheckSyntax(aTransport : TMessageTransport; Code: TCodeBuffer);
-
-Var
-  Diagnostics : TPublishDiagnostics;
-  CodeOK : Boolean;
-
+procedure TDiagnosticsHandler.CheckSyntax(aTransport: TMessageTransport; Code: TCodeBuffer; IsEditing: Boolean);
+const
+  // After a broken line there can be many that nobody reads.
+  MaxErrors = 100;
+var
+  MainCode: TCodeBuffer;
+  Tree: TSyntaxResult;
+  Error: TSyntaxError;
+  Directive: TTrivia;
+  Positions: TSourcePositions;
+  Diagnostics: TPublishDiagnostics;
+  Text: string;
+  Own, Start, Stop, Line, Character, Count: Integer;
+  Tool: TCodeTool;
 begin
   if not ServerSettings.checkSyntax then
     exit;
-  // All diagnostics in 1 message.
+  if ServerSettings.useCodeTools then
+    begin
+    Diagnostics := TPublishDiagnostics.Create;
+    try
+      if CodeToolBoss.Explore(Code, Tool, True) then
+        Diagnostics.Clear(Code.Filename)
+      else
+        AddCodeToolError(Diagnostics, aTransport);
+      if ServerSettings.publishDiagnostics then
+        Diagnostics.Send(aTransport);
+    finally
+      Diagnostics.Free;
+    end;
+    exit;
+    end;
+  // An include file only makes sense in its unit.
+  MainCode := CodeToolBoss.GetMainCode(Code);
+  if MainCode = nil then
+    MainCode := Code;
   Diagnostics := TPublishDiagnostics.Create;
+  Tree := ParseCode(MainCode);
+  Positions := TSourcePositions.Create(Code.Source);
   try
-    // Check code. These routines will possibly send messages to a window or stdout, depending on settings.
-    CodeOk:=CodeToolsCheckSyntax(Diagnostics,aTransport,Code);
-    if CodeOK then
-      CodeOK:=StrictSyntaxCheck(Diagnostics,aTransport,Code);
-    // If we need to publish settings, then send the diagnostics.
+    Diagnostics.Clear(Code.Filename);
+    Own := High(Tree.Files);
+    while (Own >= 0) and (CompareFilenames(Tree.Files[Own], Code.Filename) <> 0) do
+      Dec(Own);
+    // Nothing is known about an include file without a unit.
+    if (MainCode = Code) and (CompareText(ExtractFileExt(Code.Filename), '.inc') = 0) then
+      Own := -1;
+    Count := 0;
+    if Own >= 0 then
+      for Error in Tree.Errors do
+        begin
+        if (Error.FileIndex <> Own) and (Own <> 0) then
+          continue;
+        Inc(Count);
+        if Count > MaxErrors then
+          break;
+        Text := Error.Message;
+        if Error.FileIndex = Own then
+          begin
+          Start := Error.Position;
+          Stop := Start;
+          while (Stop < Length(Code.Source)) and (Code.Source[Stop + 1] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) do
+            Inc(Stop);
+          if (Stop = Start) and (Stop < Length(Code.Source)) and (Code.Source[Stop + 1] > ' ') then
+            Inc(Stop);
+          end
+        else
+          begin
+          Directive := FindDirective(Tree, Code.Source, Error.FileIndex);
+          Start := Directive.Start;
+          Stop := Directive.Stop;
+          Text := 'In ' + ExtractFileName(Tree.Files[Error.FileIndex]) + ': ' + Text;
+          end;
+        Diagnostics.Add(Code.Filename, Text, 0, 0, 1, TDiagnosticSeverity.Error);
+        with Diagnostics.DiagnosticParams.diagnostics do
+          begin
+          Positions.SetRange(Items[Count - 1].range, Start, Stop);
+          Items[Count - 1].source := 'pasls';
+          // The errors have no numbers, and editors show one that is there.
+          Items[Count - 1].code.Free;
+          Items[Count - 1].code := nil;
+          end;
+        // While somebody types, half a statement is no news.
+        if IsEditing then
+          continue;
+        Positions.GetPosition(Start, Line, Character);
+        Text := Format('%s(%d,%d) : %s', [Code.Filename, Line + 1, Character + 1, Text]);
+        aTransport.SendDiagnostic(Text);
+        if ServerSettings.showSyntaxErrors then
+          ShowErrorMessage(aTransport, Text);
+        end;
     if ServerSettings.publishDiagnostics then
-      begin
-      if CodeOK then
-        Diagnostics.Clear(Code.FileName);
       Diagnostics.Send(aTransport);
-      end;
   finally
+    Positions.Free;
+    Tree.Root.Release;
     Diagnostics.Free;
   end;
 end;
-
-function TDiagnosticsHandler.CodeToolsCheckSyntax(aDiagnostics: TPublishDiagnostics; aTransport : TMessageTransport; Code: TCodeBuffer): boolean;
-
-var
-  Tool: TCodeTool;
-
-begin
-  // Check for errors.
-  Result:=CodeToolBoss.Explore(Code,Tool,true);
-
-  if not Result then
-    // Errors found ? Publish them.
-    AddCodeToolError(aDiagnostics,aTransport);
-end;
-
 procedure TDiagnosticsHandler.ClearDiagnostics(aTransport : TMessageTransport; Code: TCodeBuffer);
 var
   Diagnostics: TPublishDiagnostics;

@@ -16,9 +16,11 @@ uses
   PasLS.Command.CompleteCode, PasLS.Command.FormatCode, 
   PasLS.Command.InvertAssignment, PasLS.Command.RemoveEmptyMethods, 
   PasLS.DocumentSymbol, PasLS.Commands, PasLS.Formatter, PasLS.ExecuteCommand, 
-  PasLS.CodeUtils, PasLS.InvertAssign, PasLS.LazConfig, PasLS.Parser, 
+  PasLS.CodeUtils, PasLS.InvertAssign, PasLS.LazConfig, PasLS.Syntax,
   PasLS.Symbols, PasLS.CheckInactiveRegions, PasLS.InactiveRegions, 
-  PasLS.Rename, PasLS.CallHierarchy, PasLS.Formatting, LazarusPackageIntf;
+  PasLS.Rename, PasLS.CallHierarchy, PasLS.FoldingRange, PasLS.Engine,
+  PasLS.Projects, PasLS.Navigation, PasLS.Assist, PasLS.Changes,
+  PasLS.Formatting, LazarusPackageIntf;
 
 implementation
 

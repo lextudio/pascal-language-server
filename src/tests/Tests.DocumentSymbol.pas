@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, fpcunit, testregistry, fpjson, jsonparser,
   CodeToolManager, CodeCache,
-  PasLS.Symbols;
+  PasLS.Settings, PasLS.Symbols;
 
 type
 
@@ -450,10 +450,14 @@ begin
 
   // Set hierarchical mode for tests
   SetClientCapabilities(True);
+
+  // These are the symbols of CodeTools; Tests.Syntax has those of pascal-frontend
+  ServerSettings.useCodeTools := True;
 end;
 
 procedure TTestDocumentSymbol.TearDown;
 begin
+  ServerSettings.useCodeTools := False;
   CleanupTestFile;
   FTestCode := nil;
   inherited TearDown;

@@ -42,7 +42,7 @@ implementation
 uses
   Classes, SysUtils, LazUTF8, CodeToolManager, CodeCache, CodeTree, CustomCodeTool, PascalReaderTool,
   BasicCodeTools, FindDeclarationTool, PascalParserTool, LinkScanner, DefineTemplates,
-  LSP.DocumentSymbol, PasLS.References, PasLS.Settings;
+  LSP.DocumentSymbol, PasLS.References, PasLS.Settings, PasLS.Navigation;
 
 type
   TCallLookup = class helper for TFindDeclarationTool
@@ -346,7 +346,10 @@ var
   Item: TCallHierarchyItem;
 begin
   Result := nil;
-  Item := CanonicalItem(ItemContext(CaretAt(Params.textDocument.uri, Params.position), true));
+  if ServerSettings.useCodeTools then
+    Item := CanonicalItem(ItemContext(CaretAt(Params.textDocument.uri, Params.position), true))
+  else
+    Item := CallItemAt(Params.textDocument.LocalPath, Params.position);
   if Item <> nil then
     begin
     Result := TCallHierarchyItems.Create;
@@ -402,6 +405,11 @@ end;
 function TOutgoingCallsRequest.Process(var Params: TCallHierarchyParams): TOutgoingCalls;
 begin
   Result := TOutgoingCalls.Create;
+  if not ServerSettings.useCodeTools then
+    begin
+    FindOutgoingCalls(Params.item, Result);
+    exit;
+    end;
   CollectOutgoing(ItemContext(CaretAt(Params.item.uri, Params.item.selectionRange.start), false), Result);
 end;
 
@@ -416,6 +424,11 @@ var
   Index, Position: Integer;
 begin
   Result := TIncomingCalls.Create;
+  if not ServerSettings.useCodeTools then
+    begin
+    FindIncomingCalls(Params.item, Result);
+    exit;
+    end;
   Caret := CaretAt(Params.item.uri, Params.item.selectionRange.start);
   Target := ItemContext(Caret, false);
   if (Target.Node = nil) or (Target.Node.Desc <> ctnProcedure) then

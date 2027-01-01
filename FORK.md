@@ -24,18 +24,46 @@ The commits keep their authors and name the commit they were picked from.
 
 ## Our own changes
 
-- The syntax check accepts `{$R *.lfm}` and other resources without a handler. Before, it reported `No support for resources of type "lfm"`
-  in each form unit and stopped there, so that real errors after this line were not reported.
 - A client that announces clangd's `textDocument.inactiveRegionsCapabilities` gets the code that `{$IFDEF}` leaves out as clangd's
   [`textDocument/inactiveRegions`](https://clangd.llvm.org/extensions#inactive-regions), with the positions of the protocol. Other clients
   get `pasls.inactiveRegions` as before.
 - Without the setting `program`, the projects (`.lpi`) in the opened folder and in the folders directly in it are read.
 - The compiler options of a project are read. Before, they were looked for in the wrong place of the `.lpi` file, so its unit and include
   paths had no effect.
-- `textDocument/formatting` and `textDocument/rangeFormatting`, with the Jedi Code Formatter that `pasls.formatCode` uses. They work on the
-  text in the editor, not on the file, and answer with the lines that change. The initialization option `formattingConfig` names a settings
-  file, such as the `jcfsettings.cfg` of Lazarus. A text that the formatter cannot parse stays as it is, and a message says why.
+- A Pascal front end of its own, [pascal-frontend](https://github.com/lextudio/pascal-frontend) (MIT License, a submodule in
+  `src/pascal-frontend`), answers all requests. It is complete for broken code too: an error, or a unit
+  that is missing, does not stop the answers for the rest. The initialization option `useCodeTools` (default `false`) gives the work back
+  to CodeTools, the code engine of Lazarus, except for formatting and folding. The front end reads the projects and packages
+  itself, and reads them again when they change; CodeTools then only keeps the texts of the open files. What is different from CodeTools:
+  - While no message waits, the units that an open file uses are read, so that the first answer does not have to.
+  - Completion, signature help, hover, declaration, definition, implementation, highlights, references, rename, call hierarchy and
+    workspace symbols. An include file is understood as a part of its unit. A unit that no search path has is looked for in the sources
+    of Lazarus and Free Pascal.
+  - Rename also changes the methods that override the one at the cursor, and refuses names of the compiler, of units, and those declared
+    in the sources of Lazarus and Free Pascal if they are not in the project.
+  - The names of `MacOSAll` and `CocoaAll` and the classes, protocols and categories of Objective-C are known.
+  - `pasls.completeCode`, `pasls.removeEmptyMethods`, `pasls.removeUnusedUnits` and `pasls.invertAssignment` send one change with all
+    edits. An empty method stays if the form or another unit names it, and a unit stays if it can have an effect that its names do not
+    show, such as an `initialization`.
+    `pasls.completeCode` adds the methods that the interfaces of a class ask for, except those of `IUnknown`.
+  - The inactive regions.
+  - `textDocument/formatting` and `textDocument/rangeFormatting`. Only white space changes, in the style that the file has already, and
+    parts that are not valid stay as they are. They work on the text in the editor, not on the file, and answer with the lines that change.
+    With the initialization option `formattingConfig`, which names a settings file of the Jedi Code Formatter such as the
+    `jcfsettings.cfg` of Lazarus, that formatter does the work, as it does for `pasls.formatCode`. It leaves a text that it cannot parse
+    as it is, and a message says why.
+  - `textDocument/documentSymbol`, also while the code is broken. What comes from an include file is not listed.
+  - `textDocument/foldingRange`.
+  - The syntax check (`checkSyntax`): all errors of a file instead of the first one, also after each change and not only when a file is
+    opened or saved. An error in an include file is shown at its directive, and in the include file itself when that is open. Include files
+    and resources that cannot be found are not reported.
+- A text that was changed in the editor is not replaced by the file on the disk when another file includes it.
 - `-d` and `-u` in the custom options of a project or package are defines of its sources. Only the default build mode is read.
+
+## Build
+
+The front end is a submodule: clone with `git clone --recurse-submodules`, or run `git submodule update --init` afterwards. The rest is as
+upstream describes it.
 
 ## Packages
 
