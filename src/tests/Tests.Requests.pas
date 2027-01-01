@@ -78,7 +78,7 @@ type
 implementation
 
 uses
-  FileUtil, LazFileUtils, CodeToolManager, PasLS.CodeUtils, PasLS.AllCommands, PasLS.Settings, PasLS.Symbols;
+  FileUtil, LazFileUtils, CodeToolManager, PasLS.CodeUtils, PasLS.AllCommands, PasLS.Settings, PasLS.Symbols, PasLS.Projects;
 
 type
   TEditTransport = class(TMessageTransport)
@@ -405,11 +405,45 @@ begin
   AssertEquals('Stop Destroy', Labels);
 end;
 
+// With sources of a compiler and of Lazarus of its own, so that those of the machine do not count.
 procedure TTestRequests.TestCompletionOfUnits;
+var
+  Setting: TProjectSetup;
+
+  procedure PutUnit(const Folder, Name: string);
+  begin
+    ForceDirectories(FDir + SetDirSeparators(Folder));
+    Put(SetDirSeparators(Folder) + LowerCase(Name) + '.pas', 'unit ' + Name + ';^interface^implementation^end.');
+  end;
+
 begin
-  Put('first.pas', 'unit First;^interface^implementation^end.');
-  Put('a.pas', 'unit a;^interface^uses fi|;^implementation^end.');
-  AssertEquals('First', Labels);
+  PutUnit('', 'First');
+  PutUnit('fpc/rtl/inc/', 'Files');
+  PutUnit('fpc/rtl/win/', 'FileWin');
+  PutUnit('fpc/rtl/unix/', 'FileUnix');
+  PutUnit('lazarus/lcl/', 'FileLcl');
+  Setting := Default(TProjectSetup);
+  Setting.Compiler := EnvironmentSettings.pp;
+  Setting.CompilerSources := FDir + 'fpc';
+  Setting.Lazarus := FDir + 'lazarus';
+  Setting.Cpu := 'x86_64';
+  try
+    Setting.Os := 'linux';
+    SetUpProjects(Setting);
+    Put('a.pas', 'unit a;^interface^uses fi|;^implementation^end.');
+    AssertEquals('Files FileUnix First', Labels);
+    Setting.Os := 'win64';
+    SetUpProjects(Setting);
+    AssertEquals('Files FileWin First', Labels);
+  finally
+    Setting := Default(TProjectSetup);
+    Setting.Compiler := EnvironmentSettings.pp;
+    Setting.CompilerSources := EnvironmentSettings.fpcDir;
+    Setting.Lazarus := EnvironmentSettings.lazarusDir;
+    Setting.Os := EnvironmentSettings.fpcTarget;
+    Setting.Cpu := EnvironmentSettings.fpcTargetCPU;
+    SetUpProjects(Setting);
+  end;
 end;
 
 procedure TTestRequests.TestCompletionWithoutACall;

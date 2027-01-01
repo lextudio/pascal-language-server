@@ -178,7 +178,8 @@ begin
     begin
     FLibrary := TSourceLibrary.Create(Projects.Os, Projects.Cpu);
     FLibrary.AddRoot(Projects.CompilerSources);
-    FLibrary.AddRoot(Projects.Lazarus);
+    // The compiler does not find those of Lazarus by itself. The packages of the project are in its search path.
+    FLibrary.AddRoot(Projects.Lazarus, False);
     end;
   Result := FLibrary;
 end;
